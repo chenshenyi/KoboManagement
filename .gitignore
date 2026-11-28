@@ -1,0 +1,17 @@
+.DS_Store
+.claude/settings.local.json
+
+# 輸出比對等本機產物
+build/
+
+# Rust 編譯產物
+/target/
+
+# mise 的個人覆寫
+*.local.toml
+
+# Python 的位元組碼（tests/ 的黑箱驗證）
+__pycache__/
+
+# sloc-guard（mise run tree／Claude hook）的本機快取
+.sloc-guard/

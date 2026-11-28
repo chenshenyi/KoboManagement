@@ -1,0 +1,20 @@
+■ 小說（2 本）
+    [未讀　]   0%  EPUB   同名之書.epub
+    [閱讀中]  45%  KEPUB  星河旅人.kepub.epub
+■ 系列（4 本）
+    [未讀　]   0%  EPUB   apple.epub
+    [未讀　]   0%  EPUB   Zebra.epub
+    [未讀　]   0%  EPUB   第2冊.epub
+    [未讀　]   0%  EPUB   第10冊.epub
+■ 旅行（3 本）
+    [未讀　]   0%  KEPUB  書城示範：已下載（書城）
+    [未讀　]   0%  KEPUB  書城示範：未下載（書城，未下載）
+    [閱讀中]  30%  PDF    雲端講義.pdf
+■ 未分類（4 本）
+    [已讀完] 100%  PDF    山居筆記.pdf
+    [未讀　]   0%  EPUB   同名之書.epub
+    [未讀　]   0%  PDF    測試手冊.pdf（標題：Manual Draft）
+    [未讀　]   0%  EPUB   霧港來信.epub
+
+== Google Drive 上還沒下載到 Kobo 的檔案 1 個（在 Kobo 的 Google Drive 裡點選才會下載）
+    待下載/遠方.epub

@@ -1,0 +1,243 @@
+// 裝置設定：Kobo eReader.conf 白名單裡的設定（其他鍵只顯示個數）；取代 CLI 的 settings。
+// 改動先留在 Rust 的草稿，按「預覽並寫入…」看過「舊值 → 新值」、確認後才寫入；飛航模式要再確認一次
+
+import { ScrollView, Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, ActionButton, ButtonStyle, TextField } from "../widgets.slint";
+import { UnavailableState } from "common.slint";
+
+// 一個設定：kind 0 開關、1 整數、2 只顯示；section 只有區段的第一列有（區段標題）
+export struct ConfRow {
+    section: string,
+    key: string,
+    label: string,
+    kind: int,
+    value: string,
+    editable: bool,
+    reason: string,
+    tooltip: string,
+    changed: bool,
+    warning: bool,
+    problem: string,
+}
+
+export global DeviceConf {
+    in property <[ConfRow]> rows;
+    // 讀不到設定檔的原因（Kobo 有接上時才會有）
+    in property <string> status;
+    in property <string> hidden-text;
+    // 有幾個設定還沒寫入；有問題（值不對）時不能寫
+    in property <int> change-count;
+    in property <bool> has-problems;
+    // 清單整個重建的次數（Rust 內部使用：沒變時只就地更新有變的列，正在打字的輸入框不會失焦）
+    in-out property <int> generation: -1;
+    callback edited(string, string);
+    callback discard();
+    callback write();
+}
+
+component SettingRow inherits Rectangle {
+    in property <ConfRow> setting;
+    min-height: 44px;
+    border-radius: Theme.radius-small;
+    background: hover.has-hover ? Theme.card-hover : transparent;
+    hover := TouchArea { }
+    HorizontalLayout {
+        padding: 6px;
+        padding-left: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 6px;
+                if setting.changed: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 3.5px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    text: setting.label;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                if setting.warning: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        icon: @image-url("../icons/alert.svg");
+                        label: "警示級設定";
+                        tint: Theme.warning;
+                        size: 14px;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Text {
+                text: setting.editable ? setting.key : "\{setting.key}・\{setting.reason}";
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+            if setting.problem != "": Text {
+                text: setting.problem;
+                color: Theme.danger;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        if setting.kind == 0 && setting.editable: VerticalLayout {
+            alignment: center;
+            Switch {
+                text: self.checked ? "開" : "關";
+                checked: setting.value == "true";
+                enabled: !AppState.busy;
+                toggled => { DeviceConf.edited(setting.key, self.checked ? "true" : "false"); }
+            }
+        }
+        if setting.kind == 1 && setting.editable: VerticalLayout {
+            alignment: center;
+            TextField {
+                horizontal-stretch: 0;
+                min-width: 96px;
+                max-width: 96px;
+                text: setting.value;
+                placeholder: "0～9999";
+                enabled: !AppState.busy;
+                edited(text) => { DeviceConf.edited(setting.key, text); }
+            }
+        }
+        if !setting.editable: Text {
+            text: setting.value;
+            color: Theme.secondary;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+            max-width: 200px;
+        }
+    }
+    // 滑鼠停在這一列：意義、鍵、預設值（查不到寫「未知」）、型別、什麼時候生效、警示
+    Tooltip {
+        Rectangle {
+            background: Theme.card;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 8px;
+                Text {
+                    text: setting.tooltip;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                    max-width: 360px;
+                }
+            }
+        }
+    }
+}
+
+export component DeviceSettingsPage inherits VerticalLayout {
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: Theme.page-padding;
+            spacing: 16px;
+            alignment: start;
+            if AppState.connected: Rectangle {
+                border-radius: Theme.radius-small;
+                background: Theme.warning-soft;
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    Icon {
+                        icon: @image-url("../icons/alert.svg");
+                        label: "注意";
+                        tint: Theme.warning;
+                        size: 15px;
+                    }
+                    Text {
+                        text: "寫入後要按左下角的「退出」退出 Kobo，Kobo 才會讀到新的值。這一版只能改檔案裡已有的開關與整數設定，不會新增設定。";
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+            if !AppState.connected: UnavailableState { }
+            if AppState.connected && DeviceConf.status != "": Card {
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 6px;
+                    SectionTitle { text: "讀不到設定檔"; }
+                    Caption { text: DeviceConf.status; }
+                }
+            }
+            if AppState.connected && DeviceConf.status == "": Card {
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 4px;
+                    for row in DeviceConf.rows: VerticalLayout {
+                        spacing: 4px;
+                        if row.section != "": SectionTitle {
+                            text: row.section;
+                        }
+                        SettingRow { setting: row; }
+                    }
+                    if DeviceConf.rows.length == 0: Text {
+                        text: "設定檔裡沒有清單上的設定。";
+                        color: Theme.tertiary;
+                        font-size: Theme.font-body;
+                    }
+                    if DeviceConf.hidden-text != "": Rectangle {
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                    if DeviceConf.hidden-text != "": Caption { text: DeviceConf.hidden-text; }
+                }
+            }
+        }
+    }
+    if AppState.connected && DeviceConf.status == "": Rectangle {
+        background: Theme.window;
+        Rectangle {
+            y: 0;
+            height: 1px;
+            background: Theme.border;
+        }
+        HorizontalLayout {
+            padding: 14px;
+            padding-left: Theme.page-padding;
+            padding-right: Theme.page-padding;
+            spacing: 10px;
+            Text {
+                text: DeviceConf.change-count == 0 ? "沒有改動" : DeviceConf.has-problems ? "有 \{DeviceConf.change-count} 個改動，先修正標紅的值" : "有 \{DeviceConf.change-count} 個改動還沒寫入";
+                color: DeviceConf.has-problems ? Theme.danger : Theme.secondary;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            ActionButton {
+                text: "放棄修改";
+                enabled: DeviceConf.change-count > 0 && !AppState.busy;
+                clicked => { DeviceConf.discard(); }
+            }
+            ActionButton {
+                text: "預覽並寫入…";
+                kind: ButtonStyle.primary;
+                enabled: DeviceConf.change-count > 0 && !DeviceConf.has-problems && !AppState.busy;
+                clicked => { DeviceConf.write(); }
+            }
+        }
+    }
+}

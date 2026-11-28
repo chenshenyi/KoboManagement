@@ -1,0 +1,5 @@
+[build]
+warnings = "deny"
+
+[env]
+CLIPPY_CONF_DIR = { value = ".config", force = true, relative = true }

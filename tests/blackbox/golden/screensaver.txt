@@ -1,0 +1,3 @@
+== 螢幕保護程式圖片（.kobo/screensaver/，1 個檔案，2KB）
+  夜空.png（1264×1680，2KB）
+Kobo 設定裡關閉了休眠時顯示書封（ShowBookCover=false），這些圖片可能不會顯示；要用的話請在 Kobo 的「設定 → 省電與隱私」調整（這裡不會改 Kobo 的設定）。

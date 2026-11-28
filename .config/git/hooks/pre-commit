@@ -1,0 +1,5 @@
+#!/bin/sh
+# 擋下沒走 LFS 的大檔與含有密鑰的 commit；mise install 會把 core.hooksPath 指到這裡。
+command -v mise >/dev/null 2>&1 || { echo "pre-commit: PATH 裡沒有 mise，請在有 mise 的 shell 裡 commit" >&2; exit 1; }
+mise run --quiet lint:large-files:staged || exit 1
+exec mise run --quiet secrets:staged

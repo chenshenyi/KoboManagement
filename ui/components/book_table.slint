@@ -1,0 +1,619 @@
+// 唯讀的書籍表格：點欄位標題排序、標題右側的漏斗打開浮層依欄位篩選、「欄位」選單選要顯示的欄與順序。
+// 不做編輯：點一列＝選這本（clicked）、點左邊的勾選框＝加入或移出選取（toggled），雙擊＝把這本書交給側欄（activated）。
+// 欄寬由 Rust 給（固定寬度或可伸縮）；放不下時固定欄一起等比例縮小，可伸縮的欄分剩下的寬度，
+// 每一格用 x／width 直接擺，不用 HorizontalLayout：欄位多時也不會把頁面的最小寬度撐大。
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icon, Chip, ActionButton, ButtonStyle, TextField } from "../widgets.slint";
+import { CheckMark, ChoiceList, SelectionChoices, FilterChoice } from "filter_popup.slint";
+
+export { FilterChoice }
+
+export struct TableColumnItem {
+    key: string,
+    label: string,
+    // 固定寬度的欄是寬度；可伸縮的欄是寬度的下限
+    width: int,
+    stretch: bool,
+    // 不縮小的窄欄（狀態、進度、格式）
+    rigid: bool,
+    // 前面幾欄會縮小的固定寬度總和、不縮小的窄欄寬度總和、前面有幾個可伸縮的欄
+    fixed-before: int,
+    rigid-before: int,
+    stretch-before: int,
+    // 0 不排、1 升冪、2 降冪
+    sort: int,
+    // 篩選的方式：0 輸入要包含的文字、1 數值（至少／至多，unit 是輸入框的提示）、2 勾選清單（multi-value：一本有好幾個值，書櫃）
+    filter-kind: int,
+    unit: string,
+    multi-value: bool,
+    // 篩選的比較方式：0 包含（文字欄）、1 至少（>=，數值欄的預設）、2 至多（<=）；filter-value 是去掉前綴的值
+    filter-op: int,
+    filter-value: string,
+    // 這一欄的篩選生效中（漏斗變實心、強調色）
+    filtering: bool,
+}
+
+// 「欄位」選單的一項：全部欄位（含隱藏的）依順序
+export struct TableColumnChoice {
+    key: string,
+    label: string,
+    visible: bool,
+}
+
+export struct TableRow {
+    id: string,
+    // 依顯示中的欄位順序
+    cells: [string],
+    selected: bool,
+    // 雙擊交給側欄的那本
+    focused: bool,
+}
+
+// 篩選輸入框：Rust 清掉篩選時跟著清空；打字時不重設（避免游標跳動）。
+// reset 變了就放回 value（篩選字沒被接受時，例如有未儲存的修改、正在問要不要儲存）
+component FilterField inherits TextField {
+    in property <string> value;
+    in property <int> reset;
+    text: root.value;
+    changed value => {
+        if self.text != root.value {
+            self.text = root.value;
+        }
+    }
+    changed reset => { self.text = root.value; }
+    min-width: 0px;
+    height: 26px;
+}
+
+// 小的方形按鈕（欄位選單的上移、下移）
+component SquareButton inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    opacity: root.enabled ? 1 : 0.35;
+    background: touch.has-hover && root.enabled ? Theme.field : transparent;
+    Text {
+        text: root.text;
+        color: Theme.accent;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component BookTable inherits VerticalLayout {
+    in property <[TableColumnItem]> columns;
+    // 固定寬度的欄總和、可伸縮的欄數（算欄寬用）
+    in property <int> fixed-total;
+    in property <int> rigid-total;
+    in property <int> stretch-count;
+    in property <[TableColumnChoice]> choices;
+    in property <[TableRow]> rows;
+    // 「顯示 N 本」等
+    in property <string> summary;
+    // 有生效中的篩選：「清除篩選」可按
+    in property <bool> filtered;
+    // 變了就把篩選框放回生效中的篩選字（見 FilterField）
+    in property <int> filter-reset;
+    callback sort(string);
+    callback filter-edited(string, string);
+    // 勾選清單：打開浮層（Rust 算出這一欄的值放進 filter-choices）、浮層裡的搜尋、勾或取消一個值、全選或全不選
+    in property <[FilterChoice]> filter-choices;
+    callback filter-opened(string);
+    callback filter-searched(string);
+    callback filter-choice(string, string, bool);
+    callback filter-all(string, bool);
+    // 勾選欄標題的篩選：0 全部、1 只看已選、2 只看未選
+    in property <int> selection-view;
+    callback selection-view-changed(int);
+    callback clear-filters();
+    // 目前顯示的欄位、排序與篩選存成 CSV
+    callback export();
+    callback toggle-column(string);
+    // 欄位、往前移（true）或往後移
+    callback move-column(string, bool);
+    // 拖曳排序：欄位放到插入點（0＝最前、欄數＝最後）
+    callback move-column-to(string, int);
+    // 拖曳的內容（Rust 給一個固定的值；.slint 裡建不了 data-transfer）
+    in property <data-transfer> drag-payload;
+    // 欄位選單裡正在拖的是第幾欄；沒在拖時是 -1
+    property <int> drag-from: -1;
+    callback reset-columns();
+    callback row-clicked(string);
+    callback row-toggled(string);
+    callback row-activated(string);
+    // 勾選欄標題的三態勾選框：0 列上的書都沒選、1 選了一部分、2 全選；點擊交給外面決定選取或取消
+    in property <int> check-state;
+    callback toggle-all();
+
+    // 寬度分配：書名（可伸縮的欄）先保住 stretch-minimum（窄到放不下時最多拿一半），
+    // 再給不縮的窄欄（狀態、進度、格式；空間不夠才一起縮），剩下的給會縮的寬欄（檔名、書櫃…，最少縮到 0），
+    // 最後多出來的都給書名。全部加起來不超過表格寬度，不會把頁面撐寬
+    private property <length> stretch-minimum: 160px;
+    private property <length> side-padding: 12px;
+    // 勾選框（18）＋勾選欄標題的漏斗
+    private property <length> check-lane: 36px;
+    private property <length> gap: 10px;
+    private property <length> usable: max(0px, self.width - 2 * root.side-padding - root.check-lane
+        - root.columns.length * root.gap);
+    private property <length> title-floor: root.stretch-count == 0 ? 0px
+        : min(root.stretch-minimum, root.usable / 2 / root.stretch-count);
+    private property <length> after-title: max(0px, root.usable - root.stretch-count * root.title-floor);
+    private property <float> rigid-scale: root.rigid-total == 0 ? 1 : min(1, root.after-title / (root.rigid-total * 1px));
+    private property <float> scale: root.fixed-total == 0 ? 1
+        : clamp((root.after-title - root.rigid-total * 1px * root.rigid-scale) / (root.fixed-total * 1px), 0, 1);
+    private property <length> stretch-width: root.stretch-count == 0 ? 0px
+        : max(0px, (root.usable - root.rigid-total * 1px * root.rigid-scale - root.fixed-total * 1px * root.scale)
+            / root.stretch-count);
+
+    pure function cell-x(index: int) -> length {
+        root.side-padding + root.check-lane + root.gap * (index + 1)
+            + root.columns[index].fixed-before * 1px * root.scale + root.columns[index].rigid-before * 1px * root.rigid-scale
+            + root.columns[index].stretch-before * root.stretch-width
+    }
+    pure function cell-width(index: int) -> length {
+        root.columns[index].stretch ? root.stretch-width
+            : root.columns[index].width * 1px * (root.columns[index].rigid ? root.rigid-scale : root.scale)
+    }
+
+    // 篩選字的前綴（arrange.rs 的 Comparison::prefix）
+    pure function op-prefix(op: int) -> string {
+        op == 1 ? ">=" : op == 2 ? "<=" : ""
+    }
+
+    // 篩選浮層目前開的是哪一欄
+    private property <int> filter-index: -1;
+    private property <TableColumnItem> filter-column: root.filter-index >= 0 && root.filter-index < root.columns.length
+        ? root.columns[root.filter-index] : { };
+    private property <length> filter-popup-width: 240px;
+
+    min-width: 240px;
+    spacing: 0px;
+
+    // 摘要、清除篩選、欄位選單
+    HorizontalLayout {
+        padding-left: root.side-padding;
+        padding-right: 6px;
+        padding-top: 6px;
+        padding-bottom: 4px;
+        spacing: 6px;
+        Text {
+            text: root.summary;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        ActionButton {
+            text: "清除篩選";
+            kind: ButtonStyle.ghost;
+            enabled: root.filtered;
+            clicked => { root.clear-filters(); }
+        }
+        ActionButton {
+            text: "匯出…";
+            kind: ButtonStyle.ghost;
+            enabled: root.rows.length > 0;
+            clicked => { root.export(); }
+        }
+        columns-button := ActionButton {
+            text: "欄位";
+            kind: ButtonStyle.ghost;
+            clicked => { chooser.show(); }
+        }
+    }
+
+    // 欄位標題：點一下排序（升冪 → 降冪 → 不排）；右側的漏斗打開這一欄的篩選浮層
+    header := Rectangle {
+        height: 30px;
+        // 勾選欄的標題：勾選框（點擊範圍到勾選框右邊）與「已選／未選」的漏斗
+        Rectangle {
+            x: 0;
+            width: root.side-padding + 20px;
+            accessible-role: checkbox;
+            accessible-label: root.check-state == 2 ? "取消選取清單上的書"
+                : root.check-state == 1 ? "選取清單上的書（已選一部分）" : "選取清單上的書";
+            accessible-checkable: true;
+            accessible-checked: root.check-state == 2;
+            accessible-enabled: root.rows.length > 0;
+            accessible-action-default => { if root.rows.length > 0 { root.toggle-all(); } }
+            all-check := TouchArea {
+                enabled: root.rows.length > 0;
+                mouse-cursor: self.enabled ? pointer : default;
+                clicked => { root.toggle-all(); }
+            }
+            CheckMark {
+                x: root.side-padding;
+                checked: root.check-state == 2;
+                partial: root.check-state == 1;
+                opacity: root.rows.length > 0 ? 1 : 0.35;
+                border-color: all-check.has-hover ? Theme.accent : Theme.tertiary;
+            }
+        }
+        selection-funnel := Rectangle {
+            x: root.side-padding + 20px;
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 20px;
+            border-radius: 5px;
+            background: root.selection-view != 0 ? Theme.accent-soft : selection-touch.has-hover ? Theme.field : transparent;
+            accessible-role: button;
+            accessible-label: root.selection-view == 0 ? "依勾選篩選" : "依勾選篩選（篩選中）";
+            accessible-action-default => { selection-popup.show(); }
+            Icon {
+                icon: root.selection-view != 0 ? @image-url("../icons/filter-active.svg") : @image-url("../icons/filter.svg");
+                tint: root.selection-view != 0 ? Theme.accent : selection-touch.has-hover ? Theme.secondary : Theme.tertiary;
+                size: 12px;
+            }
+            selection-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { selection-popup.show(); }
+            }
+        }
+        for column[index] in root.columns: Rectangle {
+            x: root.cell-x(index);
+            width: root.cell-width(index);
+            accessible-role: button;
+            accessible-label: column.sort == 1 ? "\{column.label}，升冪" : column.sort == 2 ? "\{column.label}，降冪" : column.label;
+            accessible-action-default => { root.sort(column.key); }
+            HorizontalLayout {
+                width: max(0px, parent.width - funnel.width - 2px);
+                x: 0;
+                spacing: 3px;
+                Text {
+                    text: column.label;
+                    color: column.sort == 0 ? Theme.secondary : Theme.accent;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if column.sort != 0: Text {
+                    text: column.sort == 1 ? "▲" : "▼";
+                    color: Theme.accent;
+                    font-size: 9px;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.sort(column.key); }
+            }
+            // 漏斗：篩選中是實心、強調色、淡色底
+            funnel := Rectangle {
+                x: parent.width - self.width;
+                y: (parent.height - self.height) / 2;
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: column.filtering ? Theme.accent-soft : funnel-touch.has-hover ? Theme.field : transparent;
+                accessible-role: button;
+                accessible-label: column.filtering ? "篩選\{column.label}（篩選中）" : "篩選\{column.label}";
+                accessible-action-default => { funnel-touch.clicked(); }
+                Icon {
+                    icon: column.filtering ? @image-url("../icons/filter-active.svg") : @image-url("../icons/filter.svg");
+                    tint: column.filtering ? Theme.accent : funnel-touch.has-hover ? Theme.secondary : Theme.tertiary;
+                    size: 13px;
+                }
+                funnel-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.filter-index = index;
+                        root.filter-opened(column.key);
+                        filter-popup.show();
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.border;
+    }
+
+    if root.rows.length == 0: Text {
+        text: "沒有符合篩選的書";
+        color: Theme.tertiary;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        min-height: 48px;
+        vertical-stretch: 1;
+    }
+    if root.rows.length > 0: ListView {
+        vertical-stretch: 1;
+        for row in root.rows: Rectangle {
+            height: 34px;
+            accessible-role: button;
+            accessible-label: row.cells.length > 0 ? row.cells[0] : row.id;
+            accessible-item-selectable: true;
+            accessible-item-selected: row.selected;
+            accessible-action-default => { root.row-clicked(row.id); }
+            background: row.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+            border-width: row.focused ? 1.5px : 0px;
+            border-color: Theme.accent;
+            border-radius: 6px;
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.row-clicked(row.id); }
+                double-clicked => { root.row-activated(row.id); }
+            }
+            // 勾選框：點擊範圍蓋住整個勾選欄，好按；在列的 TouchArea 上面
+            Rectangle {
+                x: 0;
+                width: root.side-padding + root.check-lane + root.gap / 2;
+                accessible-role: checkbox;
+                accessible-label: "勾選「\{row.cells.length > 0 ? row.cells[0] : row.id}」";
+                accessible-checkable: true;
+                accessible-checked: row.selected;
+                accessible-action-default => { root.row-toggled(row.id); }
+                check := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.row-toggled(row.id); }
+                }
+                CheckMark {
+                    x: root.side-padding;
+                    checked: row.selected;
+                    border-color: check.has-hover ? Theme.accent : Theme.tertiary;
+                }
+            }
+            for cell[index] in row.cells: Text {
+                x: root.cell-x(index);
+                width: root.cell-width(index);
+                text: cell;
+                color: index == 0 ? Theme.text : Theme.secondary;
+                font-size: Theme.font-body;
+                font-weight: index == 0 ? 500 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    // 一欄的篩選浮層：文字欄輸入要包含的文字（不分大小寫）；數值欄選至少／至多（預設至少）。Enter 或點外面關閉
+    filter-popup := PopupWindow {
+        x: clamp(root.filter-index >= 0 ? root.cell-x(root.filter-index) : 0px, 0px,
+            max(0px, root.width - root.filter-popup-width));
+        y: header.y + header.height + 2px;
+        width: root.filter-popup-width;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.card;
+            border-radius: Theme.radius-small;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.popup-shadow;
+            drop-shadow-offset-y: 4px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Text {
+                    text: "篩選「\{root.filter-column.label}」";
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                }
+                if root.filter-column.filter-kind == 2: ChoiceList {
+                    choices: root.filter-choices;
+                    multi-value: root.filter-column.multi-value;
+                    label: root.filter-column.label;
+                    searched(text) => { root.filter-searched(text); }
+                    toggled(value, checked) => { root.filter-choice(root.filter-column.key, value, checked); }
+                    all(checked) => { root.filter-all(root.filter-column.key, checked); }
+                }
+                // 文字與數值欄：輸入框（數值欄另有至少／至多）
+                if root.filter-column.filter-kind != 2: VerticalLayout {
+                    spacing: 8px;
+                    if root.filter-column.filter-kind == 1: HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for choice[index] in ["至少", "至多"]: Chip {
+                            text: choice;
+                            active: root.filter-column.filter-op == index + 1;
+                            clicked => {
+                                root.filter-edited(root.filter-column.key, root.op-prefix(index + 1) + field.text);
+                                field.focus();
+                            }
+                        }
+                    }
+                    field := FilterField {
+                        value: root.filter-column.filter-value;
+                        reset: root.filter-reset;
+                        height: 30px;
+                        placeholder: root.filter-column.filter-kind == 0 ? "包含的文字" : root.filter-column.unit;
+                        accessible-label: "篩選\{root.filter-column.label}";
+                        init => { self.focus(); }
+                        edited(text) => {
+                            root.filter-edited(root.filter-column.key, root.op-prefix(root.filter-column.filter-op) + text);
+                        }
+                        accepted => { filter-popup.close(); }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        ActionButton {
+                            text: "清除";
+                            kind: ButtonStyle.ghost;
+                            enabled: root.filter-column.filter-value != "" || root.filter-column.filter-op == 2;
+                            clicked => {
+                                root.filter-edited(root.filter-column.key, "");
+                                field.focus();
+                            }
+                        }
+                        ActionButton {
+                            text: "完成";
+                            kind: ButtonStyle.ghost;
+                            clicked => { filter-popup.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 勾選欄標題的篩選浮層：已選、未選
+    selection-popup := PopupWindow {
+        x: root.side-padding;
+        y: header.y + header.height + 2px;
+        width: 180px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.card;
+            border-radius: Theme.radius-small;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.popup-shadow;
+            drop-shadow-offset-y: 4px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                Text {
+                    text: "依勾選篩選";
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                }
+                SelectionChoices {
+                    view: root.selection-view;
+                    changed(view) => { root.selection-view-changed(view); }
+                }
+            }
+        }
+    }
+
+    // 欄位選單：勾選要顯示的欄、上下移動調整順序
+    chooser := PopupWindow {
+        x: columns-button.x + columns-button.width - 280px;
+        y: columns-button.y + columns-button.height + 4px;
+        width: 280px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.card;
+            border-radius: Theme.radius-small;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.popup-shadow;
+            drop-shadow-offset-y: 4px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                Text {
+                    text: "顯示的欄位與順序";
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                }
+                for choice[index] in root.choices: Rectangle {
+                    height: 30px;
+                    // 放開時插在這一欄之後（游標在下半部）還是之前
+                    property <bool> after;
+                    background: drag.dragging ? Theme.accent-soft : transparent;
+                    // 按住拖曳調整順序（拖過門檻才算，點擊照常）；上下移動按鈕保留給鍵盤與輔助功能
+                    drag := DragArea {
+                        data: root.drag-payload;
+                        allow-move: true;
+                        changed dragging => {
+                            if self.dragging {
+                                root.drag-from = index;
+                            }
+                        }
+                        drag-finished(action) => { root.drag-from = -1; }
+                        drop := DropArea {
+                            can-drop(event) => {
+                                if root.drag-from < 0 {
+                                    return DragAction.none;
+                                }
+                                after = event.position.y > self.height / 2;
+                                return DragAction.move;
+                            }
+                            dropped(event) => {
+                                root.move-column-to(root.choices[root.drag-from].key, after ? index + 1 : index);
+                                root.drag-from = -1;
+                                return DragAction.move;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                accessible-role: checkbox;
+                                accessible-label: choice.label;
+                                accessible-checkable: true;
+                                accessible-checked: choice.visible;
+                                accessible-action-default => { root.toggle-column(choice.key); }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    CheckMark {
+                                        checked: choice.visible;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        text: choice.label;
+                                        color: choice.visible ? Theme.text : Theme.secondary;
+                                        font-size: Theme.font-body;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-column(choice.key); }
+                                }
+                            }
+                            SquareButton {
+                                text: "↑";
+                                label: "\{choice.label}往前移";
+                                enabled: index > 0;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.move-column(choice.key, true); }
+                            }
+                            SquareButton {
+                                text: "↓";
+                                label: "\{choice.label}往後移";
+                                enabled: index < root.choices.length - 1;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.move-column(choice.key, false); }
+                            }
+                            }
+                        }
+                    }
+                    // 插入線：拖到這一欄上時畫在會插入的那一邊
+                    if drop.has-drag: Rectangle {
+                        y: after ? parent.height - 2px : 0;
+                        height: 2px;
+                        background: Theme.accent;
+                    }
+                }
+                HorizontalLayout {
+                    padding-top: 6px;
+                    alignment: end;
+                    ActionButton {
+                        text: "恢復預設";
+                        kind: ButtonStyle.ghost;
+                        clicked => { root.reset-columns(); }
+                    }
+                }
+            }
+        }
+    }
+}

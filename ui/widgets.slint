@@ -1,0 +1,351 @@
+// 共用元件：卡片、圖示、標籤、按鈕、輸入框、搜尋框
+
+import { Theme } from "theme.slint";
+
+// label：給輔助功能（VoiceOver）念的名稱；放在按鈕、勾選框裡的圖示由外層念，不用填
+export component Icon inherits Image {
+    in property <image> icon;
+    in property <string> label;
+    accessible-label: root.label;
+    in property <color> tint: Theme.text;
+    in property <length> size: 18px;
+    source: icon;
+    colorize: tint;
+    width: size;
+    height: size;
+    image-fit: contain;
+}
+
+export component Card inherits Rectangle {
+    // Rectangle 預設會撐滿剩餘高度；卡片預設依內容高度，需要撐開的地方再設 vertical-stretch: 1
+    vertical-stretch: 0;
+    background: Theme.card;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: Theme.dark ? 0px : 10px;
+    drop-shadow-color: #0000000d;
+    drop-shadow-offset-y: 2px;
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-heading;
+    font-weight: 600;
+}
+
+export component Caption inherits Text {
+    color: Theme.secondary;
+    font-size: Theme.font-small;
+    wrap: word-wrap;
+}
+
+// 可點選的圓角標籤（書櫃快選、篩選）
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> trailing;
+    in property <bool> active;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.trailing == "" ? root.text : "\{root.text}（\{root.trailing}）";
+    // 沒設 checkable 時 Slint 不會把 checked 交給輔助功能
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
+    height: 28px;
+    border-radius: 14px;
+    background: active ? Theme.accent : touch.has-hover ? Theme.card-hover : Theme.card;
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border;
+    animate background { duration: 120ms; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: active ? Theme.on-accent : Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+        if root.trailing != "": Text {
+            text: root.trailing;
+            color: active ? Theme.on-accent.with-alpha(0.8) : Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 小型狀態標籤（標題不同、書城、檔案類型）
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.secondary;
+    in property <color> fill: Theme.field;
+    height: 20px;
+    border-radius: 6px;
+    background: fill;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        Text {
+            text: root.text;
+            color: root.tint;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export enum ButtonStyle { normal, primary, danger, ghost }
+
+export component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <ButtonStyle> kind: ButtonStyle.normal;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 32px;
+    min-width: 64px;
+    border-radius: Theme.radius-small;
+    // 停用時一律灰字（主要、危險按鈕再加灰底），不靠透明度：只調透明度的話深色模式下藍字、藍底仍然很顯眼，看不出不能按
+    private property <bool> filled: kind == ButtonStyle.primary || kind == ButtonStyle.danger;
+    background: !enabled ? (filled ? Theme.field : kind == ButtonStyle.normal ? Theme.card : transparent)
+        : kind == ButtonStyle.primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent)
+        : kind == ButtonStyle.danger ? (touch.has-hover ? Theme.danger-soft.with-alpha(0.25) : Theme.danger-soft)
+        : kind == ButtonStyle.ghost ? (touch.has-hover ? Theme.field : transparent)
+        : (touch.has-hover ? Theme.card-hover : Theme.card);
+    border-width: kind == ButtonStyle.normal || (filled && !enabled) ? 1px : 0px;
+    border-color: Theme.border;
+    animate background { duration: 100ms; }
+    private property <color> foreground: !enabled ? Theme.tertiary
+        : kind == ButtonStyle.primary ? Theme.on-accent
+        : kind == ButtonStyle.danger ? Theme.danger
+        : kind == ButtonStyle.ghost ? Theme.accent
+        : Theme.text;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        alignment: center;
+        if root.has-icon: Icon {
+            icon: root.icon;
+            tint: root.foreground;
+            size: 15px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-size: Theme.font-body;
+            font-weight: kind == ButtonStyle.primary ? 600 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 單行輸入框。std-widgets 的 cupertino LineEdit 在深色模式是淺灰底、字與提示字對比太低，又不能換色，
+// 所以自己畫：底色、邊框、提示字都用 Theme；游標超出右邊時捲動文字（同 LineEdit 的做法）
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> enabled <=> input.enabled;
+    // 右側留給疊在上面的按鈕（搜尋框的清除鈕）
+    in property <length> trailing-space: 0px;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    accessible-role: text-input;
+    accessible-enabled: root.enabled;
+    accessible-value <=> root.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-action-set-value(value) => {
+        root.text = value;
+        root.edited(value);
+    }
+    // 輔助功能（含 VoiceOver、自動化工具）的全選、選取範圍；跟 LineEdit 一樣
+    accessible-action-set-selection-offsets(anchor, focus) => { input.set-selection-offsets(anchor, focus); }
+    forward-focus: input;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    min-width: 120px;
+    height: 32px;
+    border-radius: Theme.radius-small;
+    background: Theme.input;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+    opacity: root.enabled ? 1 : 0.5;
+    // 取得焦點時外圈的光暈
+    if input.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: parent.border-radius + 3px;
+        border-width: 3px;
+        border-color: Theme.accent-soft;
+    }
+    Rectangle {
+        x: 10px;
+        width: parent.width - 20px - root.trailing-space;
+        clip: true;
+        Text {
+            width: 100%;
+            height: 100%;
+            vertical-alignment: center;
+            text: root.text == "" && input.preedit-text == "" ? root.placeholder : "";
+            color: Theme.placeholder;
+            font-size: Theme.font-body;
+            overflow: elide;
+            accessible-role: none;
+        }
+        // 右鍵選單（cupertino LineEdit 也有，自己畫的輸入框要自己加）
+        ContextMenuArea {
+            enabled: root.enabled;
+            Menu {
+                MenuItem {
+                    title: "還原";
+                    activated => { input.undo(); }
+                }
+                MenuItem {
+                    title: "重做";
+                    activated => { input.redo(); }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "剪下";
+                    enabled: input.has-selection;
+                    activated => { input.cut(); }
+                }
+                MenuItem {
+                    title: "拷貝";
+                    enabled: input.has-selection;
+                    activated => { input.copy(); }
+                }
+                MenuItem {
+                    title: "貼上";
+                    activated => { input.paste(); }
+                }
+                MenuItem {
+                    title: "全選";
+                    enabled: root.text != "";
+                    activated => { input.select-all(); }
+                }
+            }
+            input := TextInput {
+                property <length> scroll: 0px;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                single-line: true;
+                vertical-alignment: center;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                selection-background-color: Theme.accent.with-alpha(0.4);
+                selection-foreground-color: Theme.text;
+                accessible-role: none;
+                cursor-position-changed(position) => {
+                    if position.x + self.scroll < 0px {
+                        self.scroll = -position.x;
+                    } else if position.x + self.scroll > parent.width - self.text-cursor-width {
+                        self.scroll = parent.width - position.x - self.text-cursor-width;
+                    }
+                }
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+}
+
+// 搜尋框：有字時右側出現清除鈕
+export component SearchField inherits TextField {
+    trailing-space: 22px;
+    if root.text != "": Rectangle {
+        width: 22px;
+        height: 22px;
+        x: parent.width - self.width - 5px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 11px;
+        background: clear.has-hover ? Theme.border : transparent;
+        accessible-role: button;
+        accessible-label: "清除搜尋";
+        accessible-action-default => { clear.clicked(); }
+        Icon {
+            icon: @image-url("icons/close.svg");
+            tint: Theme.secondary;
+            size: 12px;
+        }
+        clear := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.text = "";
+                root.edited("");
+                root.focus();
+            }
+        }
+    }
+}
+
+// 標籤與輸入框上下排列
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 6px;
+    Text {
+        text: root.label;
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        font-weight: 500;
+    }
+    @children
+}
+
+export component EmptyState inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> message;
+    alignment: center;
+    spacing: 8px;
+    padding: 24px;
+    HorizontalLayout {
+        alignment: center;
+        Icon {
+            icon: root.icon;
+            label: root.title;
+            tint: Theme.tertiary;
+            size: 34px;
+        }
+    }
+    Text {
+        text: root.title;
+        color: Theme.text;
+        font-size: Theme.font-heading;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.message;
+        color: Theme.secondary;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    @children
+}

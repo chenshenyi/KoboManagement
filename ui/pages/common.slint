@@ -1,0 +1,68 @@
+// 各頁共用：書櫃快選、結果區塊
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState, Pages, ResultKind } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, Chip, Badge, ActionButton, ButtonStyle, Field, SearchField, EmptyState } from "../widgets.slint";
+
+// Kobo 讀不到時各頁共用的說明：沒接上，或上次寫入中斷、要先到總覽處理（blocked）
+export global Unavailable {
+    out property <string> title: AppState.blocked ? "需要先處理" : "Kobo 沒有連線";
+    out property <string> message: AppState.blocked
+        ? "Kobo 上有上次中斷的寫入。請到「總覽」照步驟處理，再按左下角的「重新讀取」。"
+        : "接上 Kobo 後按左下角的「重新讀取」";
+}
+
+// 讀不到 Kobo 時的空狀態；blocked 時多一個前往總覽的按鈕
+export component UnavailableState inherits EmptyState {
+    icon: AppState.blocked ? @image-url("../icons/alert.svg") : @image-url("../icons/device.svg");
+    title: Unavailable.title;
+    message: Unavailable.message;
+    if AppState.blocked: HorizontalLayout {
+        alignment: center;
+        ActionButton {
+            text: "前往總覽";
+            kind: ButtonStyle.primary;
+            clicked => { AppState.go-to-page(Pages.overview); }
+        }
+    }
+}
+
+export component ResultPanel inherits Card {
+    in property <ResultKind> kind;
+    in property <string> title;
+    in property <[string]> lines;
+    private property <color> tint: kind == ResultKind.done ? Theme.success
+        : kind == ResultKind.failed ? Theme.danger : Theme.accent;
+    background: kind == ResultKind.done ? Theme.success-soft
+        : kind == ResultKind.failed ? Theme.danger-soft : Theme.accent-soft;
+    border-color: transparent;
+    drop-shadow-blur: 0px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Icon {
+                icon: kind == ResultKind.done ? @image-url("../icons/check.svg")
+                    : kind == ResultKind.failed ? @image-url("../icons/alert.svg") : @image-url("../icons/info.svg");
+                label: kind == ResultKind.done ? "完成" : kind == ResultKind.failed ? "失敗" : "提示";
+                tint: root.tint;
+                size: 17px;
+            }
+            Text {
+                text: root.title;
+                color: root.tint;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                horizontal-stretch: 1;
+            }
+        }
+        for line in root.lines: Text {
+            text: line;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+    }
+}

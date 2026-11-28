@@ -1,0 +1,8 @@
+# .cargo/config.toml 以 CLIPPY_CONF_DIR 指到這裡；只能更嚴，不能放寬
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+too-many-lines-threshold = 60
+cognitive-complexity-threshold = 15

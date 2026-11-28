@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4F9DFF"/>
+      <stop offset="1" stop-color="#1F4FD1"/>
+    </linearGradient>
+    <linearGradient id="device" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9EEF8"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7F5EF"/>
+      <stop offset="1" stop-color="#ECE8DD"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#0B1E5B" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <!-- macOS 圖示格線：824×824 的圓角方形置中 -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#background)"/>
+  <!-- 閱讀器本體 -->
+  <g filter="url(#shadow)">
+    <rect x="292" y="196" width="440" height="632" rx="58" fill="url(#device)"/>
+  </g>
+  <rect x="332" y="246" width="360" height="486" rx="18" fill="url(#screen)"/>
+  <!-- 文字行 -->
+  <g fill="#B9B3A4">
+    <rect x="372" y="300" width="200" height="22" rx="11" fill="#7D7666"/>
+    <rect x="372" y="360" width="280" height="14" rx="7"/>
+    <rect x="372" y="396" width="280" height="14" rx="7"/>
+    <rect x="372" y="432" width="250" height="14" rx="7"/>
+    <rect x="372" y="468" width="280" height="14" rx="7"/>
+    <rect x="372" y="504" width="220" height="14" rx="7"/>
+    <rect x="372" y="560" width="280" height="14" rx="7"/>
+    <rect x="372" y="596" width="260" height="14" rx="7"/>
+    <rect x="372" y="632" width="180" height="14" rx="7"/>
+  </g>
+  <!-- 書籤 -->
+  <path d="M610 246 h56 v128 l-28 -24 l-28 24 z" fill="#FF8A3D"/>
+  <!-- 底部按鍵 -->
+  <rect x="472" y="762" width="80" height="12" rx="6" fill="#C5CCDB"/>
+</svg>

@@ -1,0 +1,36 @@
+# cargo deny（mise run deny）：授權、安全公告、重複版本、來源
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+  # Slint：桌面 app 免授權費，條件是在畫面上放 Slint 標示（總覽頁的 AboutSlint）
+  "LicenseRef-Slint-Royalty-free-2.0",
+  # rfd 在 Linux 上的系統匣（ksni）；等同公眾領域
+  "Unlicense",
+]
+confidence-threshold = 0.93
+private = { ignore = true }
+
+[bans]
+# 重複版本都來自 Slint 的視窗／繪圖相依（winit、objc2…），不是這裡能統一的，只警告
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

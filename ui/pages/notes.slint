@@ -1,0 +1,238 @@
+// 筆記：書籤與標註（折角、畫線、筆記、手寫）、生字本、手寫註解頁，依書櫃（同書庫表格的勾選清單）、類型（字典）、文字篩選，
+// 匯出 Markdown／CSV／Anki；手寫頁預覽筆跡疊在頁面上的樣子，匯出 PNG 或合成 PDF。
+// 標註可以單則或勾選（含「全選目前篩選」）刪除、生字可以刪除；資料與卡片在 notes-cards.slint。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card, Chip, Caption, ActionButton, ButtonStyle, SearchField, EmptyState } from "../widgets.slint";
+import { ChoiceList } from "../components/filter_popup.slint";
+import { UnavailableState } from "common.slint";
+import { Segmented, Notice } from "sidebar/parts.slint";
+import { Notes, NoteChip, NoteCard, WordCard, MarkupCard } from "notes-cards.slint";
+
+// 篩選列：標題＋可換行的選項（有選項時才放 FlexboxLayout：Slint 1.19 空的 FlexboxLayout 最大寬度是 0，會把整頁壓窄）
+component ChipRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <[NoteChip]> chips;
+    callback picked(string);
+    spacing: 10px;
+    VerticalLayout {
+        padding-top: 7px;
+        width: 36px;
+        Text {
+            text: root.label;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 500;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        if root.chips.length > 0: FlexboxLayout {
+            spacing: 6px;
+            for chip in root.chips: Chip {
+                text: chip.label;
+                trailing: chip.count;
+                active: chip.active;
+                clicked => { root.picked(chip.key); }
+            }
+        }
+    }
+}
+
+// 書櫃篩選：按鈕打開勾選清單（同書庫表格的篩選浮層）；點外面關閉
+component ShelfFilter inherits HorizontalLayout {
+    private property <length> popup-width: 260px;
+    spacing: 10px;
+    VerticalLayout {
+        padding-top: 7px;
+        width: 36px;
+        Text {
+            text: "書櫃";
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            font-weight: 500;
+        }
+    }
+    button := ActionButton {
+        text: Notes.shelf-summary;
+        icon: Notes.shelf-filtering ? @image-url("../icons/filter-active.svg") : @image-url("../icons/filter.svg");
+        has-icon: true;
+        clicked => {
+            Notes.shelves-searched("");
+            popup.show();
+        }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    popup := PopupWindow {
+        x: button.x;
+        y: button.y + button.height + 4px;
+        width: root.popup-width;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.card;
+            border-radius: Theme.radius-small;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.popup-shadow;
+            drop-shadow-offset-y: 4px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Text {
+                    text: "篩選「書櫃」";
+                    color: Theme.secondary;
+                    font-size: Theme.font-small;
+                    font-weight: 600;
+                }
+                ChoiceList {
+                    choices: Notes.shelves;
+                    multi-value: true;
+                    label: "書櫃";
+                    note: "本數是這個清單裡有項目的書；之後新出現的書櫃不會自動勾選。三個清單共用這個篩選。";
+                    searched(text) => { Notes.shelves-searched(text); }
+                    toggled(value, checked) => { Notes.shelf-toggled(value, checked); }
+                    all(checked) => { Notes.all-shelves(checked); }
+                }
+            }
+        }
+    }
+}
+
+export component NotesPage inherits VerticalLayout {
+    padding: Theme.page-padding;
+    padding-top: 22px;
+    spacing: 12px;
+    HorizontalLayout {
+        alignment: end;
+        // 每本書的閱讀時間、進度與書籤（同命令列的 reading-log --output）
+        ActionButton {
+            text: "匯出閱讀紀錄…";
+            kind: ButtonStyle.ghost;
+            enabled: AppState.connected;
+            clicked => { AppState.export-reading-log(); }
+        }
+    }
+    if !AppState.connected: Card {
+        vertical-stretch: 1;
+        UnavailableState { }
+    }
+    if AppState.connected: Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 10px;
+                Segmented {
+                    width: 330px;
+                    height: 28px;
+                    options: Notes.views;
+                    selected: Notes.view;
+                    picked(index) => { Notes.pick-view(index); }
+                }
+                SearchField {
+                    horizontal-stretch: 1;
+                    text: Notes.search;
+                    placeholder: Notes.view == 1 ? "搜尋單字、書名" : "搜尋章節、書名、原文、筆記";
+                    edited(text) => { Notes.search-changed(text); }
+                }
+            }
+            ShelfFilter { }
+            if Notes.view != 2: ChipRow {
+                label: Notes.view == 0 ? "類型" : "字典";
+                chips: Notes.kinds;
+                picked(key) => { Notes.toggle-kind(key); }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Caption {
+                    text: Notes.summary;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Caption {
+                    text: Notes.view == 2 ? "匯出目前篩選的手寫頁" : "匯出目前篩選的結果";
+                    wrap: no-wrap;
+                    vertical-alignment: center;
+                }
+                if Notes.view == 2: ActionButton {
+                    text: "PNG 存到資料夾…";
+                    enabled: Notes.empty-title == "" && Notes.markups.length > 0;
+                    clicked => { Notes.export-markups-png(); }
+                }
+                if Notes.view == 2: ActionButton {
+                    text: "合成 PDF…";
+                    enabled: Notes.empty-title == "" && Notes.markups.length > 0;
+                    clicked => { Notes.export-markups-pdf(); }
+                }
+                if Notes.view != 2: HorizontalLayout {
+                    spacing: 10px;
+                    for format[index] in Notes.formats: ActionButton {
+                        text: "\{format}…";
+                        enabled: Notes.empty-title == "";
+                        clicked => { Notes.export(index); }
+                    }
+                }
+            }
+            if Notes.view == 0 && Notes.empty-title == "": HorizontalLayout {
+                spacing: 10px;
+                ActionButton {
+                    text: Notes.all-checked ? "取消全選" : "全選目前篩選";
+                    kind: ButtonStyle.ghost;
+                    enabled: Notes.notes.length > 0;
+                    clicked => { Notes.toggle-all(false); }
+                }
+                Caption {
+                    text: Notes.checked-count > 0 ? "已勾選 \{Notes.checked-count} 則；書城書與手寫不會刪，確認時列出略過的" : "勾選後可一次刪除；只刪側載書的折角、畫線、筆記";
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                ActionButton {
+                    text: "刪除勾選的 \{Notes.checked-count} 則…";
+                    kind: ButtonStyle.danger;
+                    enabled: Notes.checked-count > 0;
+                    clicked => { Notes.delete-checked(false); }
+                }
+            }
+            Notice {
+                text: Notes.view == 0
+                    ? "真機上目前只有折角：畫線、筆記、手寫的欄位依研究與合成資料。時間是 Kobo 記錄的 UTC 時間。"
+                    : Notes.view == 1 ? "生字本的欄位依研究與合成資料。時間是 Kobo 記錄的 UTC 時間。"
+                    : "手寫頁（.kobo/markups 的頁面截圖＋筆跡 SVG）依研究與合成樣本。只讀不寫 Kobo；資料夾裡已有同名檔時不覆寫。";
+            }
+            if Notes.empty-title != "": EmptyState {
+                vertical-stretch: 1;
+                icon: @image-url("../icons/note.svg");
+                title: Notes.empty-title;
+                message: Notes.empty-message;
+            }
+            if Notes.empty-title == "": ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if Notes.view == 0: VerticalLayout {
+                        spacing: 8px;
+                        for row in Notes.notes: NoteCard { item: row; }
+                    }
+                    if Notes.view == 1: VerticalLayout {
+                        spacing: 8px;
+                        for row in Notes.words: WordCard { item: row; }
+                    }
+                    if Notes.view == 2: VerticalLayout {
+                        spacing: 8px;
+                        for row in Notes.markups: MarkupCard { item: row; }
+                    }
+                    if (Notes.notes.length == 0 && Notes.view == 0) || (Notes.words.length == 0 && Notes.view == 1)
+                        || (Notes.markups.length == 0 && Notes.view == 2): Caption {
+                        text: "沒有符合篩選的項目，換個條件試試。";
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

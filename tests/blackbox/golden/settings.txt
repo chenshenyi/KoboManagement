@@ -1,0 +1,16 @@
+== Kobo 設定（.kobo/Kobo/Kobo eReader.conf）
+[Reading] 閱讀
+  閱讀字型（readingFontFamily）：Fixture Serif  ← 這一版只顯示、不能改
+  字級（readingFontSize）：12  ← 可改：整數
+  行距（readingLineHeight）：1.3  ← 這一版只顯示、不能改
+  顯示閱讀進度列（showProgressBar）：true  ← 可改：開關（true／false）
+[PowerOptions] 電源與休眠
+  自動休眠（分鐘）（AutoSleepMinutes）：10  ← 可改：整數
+  自動關機（分鐘）（AutoOffMinutes）：45  ← 可改：整數
+  休眠時顯示書封（ShowBookCover）：false  ← 可改：開關（true／false）
+[ApplicationPreferences] 連線
+  飛航模式（AIRPLANE_MODE）：false  ← 可改：開關（true／false），改之前要再確認
+  語系（CurrentLocale）：zh-TW  ← 這一版只顯示、不能改
+  最後同步時間（LastSyncTime）：2026-01-15 06:00（UTC+00:00）  ← 這一版只顯示、不能改
+另有 3 個設定不在清單裡，不顯示（鍵名可能含個人資訊）。
+寫入後退出 Kobo（視窗左下角的「退出」，命令列：`mise run kobo -- eject`），Kobo 才會讀到新的值；有問題時用備份蓋回。

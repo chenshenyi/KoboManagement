@@ -1,0 +1,164 @@
+// 通用的「舊值 → 新值」預覽：每列的編號、舊值、新值、第二行小字與補充說明，加上擋住套用的問題與可確認後套用的警告。
+// 批次改標題與書庫側欄的儲存（列首換成欄位名稱、第二行是哪本書）共用。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icon, Card, Badge } from "../widgets.slint";
+
+export struct ChangeRow {
+    // 列首的短標記（例：編號）
+    label: string,
+    // 第二行的小字（例：檔案路徑）
+    detail: string,
+    before: string,
+    after: string,
+    changed: bool,
+    // 補充說明（例：已移除舊編號 07）；沒有時是空字串
+    note: string,
+}
+
+// 一則問題或警告：problem 用危險色（擋住套用），否則用警示色
+component Notice inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> problem;
+    spacing: 6px;
+    Icon {
+        icon: @image-url("../icons/alert.svg");
+        label: root.problem ? "問題" : "警告";
+        tint: root.problem ? Theme.danger : Theme.warning;
+        size: 14px;
+        y: 1px;
+    }
+    Text {
+        text: root.text;
+        color: root.problem ? Theme.danger : Theme.warning;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+component ChangeItem inherits Rectangle {
+    in property <ChangeRow> item;
+    in property <length> label-width;
+    accessible-role: list-item;
+    accessible-label: item.changed ? "\{item.label}：「\{item.before}」改成「\{item.after}」" : "\{item.label}：「\{item.before}」不變";
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 10px;
+        Text {
+            text: item.label;
+            width: root.label-width;
+            wrap: word-wrap;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            horizontal-alignment: right;
+        }
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+            // 舊標題完整顯示（換行，不截斷）
+            Text {
+                text: item.before;
+                color: item.changed ? Theme.secondary : Theme.text;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                if item.changed: Text {
+                    text: "→";
+                    color: Theme.accent;
+                    font-size: Theme.font-body;
+                }
+                Text {
+                    text: item.changed ? item.after : "不變";
+                    color: item.changed ? Theme.accent : Theme.tertiary;
+                    font-size: Theme.font-body;
+                    font-weight: item.changed ? 600 : 400;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: item.detail;
+                    color: Theme.tertiary;
+                    font-size: Theme.font-small;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                if item.note != "": Badge {
+                    text: item.note;
+                    tint: Theme.warning;
+                    fill: Theme.warning-soft;
+                }
+            }
+        }
+    }
+    // 列與列之間的分隔線
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+export component ChangePreview inherits VerticalLayout {
+    in property <[ChangeRow]> rows;
+    // 擋住套用的問題（全有或全無）
+    in property <[string]> problems;
+    // 確認後仍可套用的警告（例：同名）
+    in property <[string]> warnings;
+    // 「共 N 本，變更 M 本」
+    in property <string> summary;
+    // 沒有列時的說明
+    in property <string> empty-text: "沒有要變更的項目";
+    // 自己捲動（固定高度的地方用）；放在會整體捲動的側欄裡時設 false，全部列出，免得捲動疊在一起
+    in property <bool> scrolls: true;
+    // 列首的寬度：批次改標題是編號（窄）；側欄儲存是欄位名稱，放寬、太長的換行
+    in property <length> label-width: 26px;
+    spacing: 8px;
+    if root.summary != "": Text {
+        text: root.summary;
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        font-weight: 600;
+    }
+    for problem in root.problems: Notice { text: problem; problem: true; }
+    for warning in root.warnings: Notice { text: warning; problem: false; }
+    Card {
+        vertical-stretch: root.scrolls ? 1 : 0;
+        // 外面包一層 layout：不捲動時 Card 的高度才會跟著列數（條件元件直接放在 Rectangle 裡不會撐開它）
+        VerticalLayout {
+            if root.rows.length == 0: Text {
+                text: root.empty-text;
+                color: Theme.tertiary;
+                font-size: Theme.font-body;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                min-height: 80px;
+            }
+            if root.rows.length > 0 && root.scrolls: ScrollView {
+                min-height: 80px;
+                VerticalLayout {
+                    alignment: start;
+                    for row in root.rows: ChangeItem {
+                    item: row;
+                    label-width: root.label-width;
+                }
+                }
+            }
+            if root.rows.length > 0 && !root.scrolls: VerticalLayout {
+                alignment: start;
+                for row in root.rows: ChangeItem {
+                    item: row;
+                    label-width: root.label-width;
+                }
+            }
+        }
+    }
+}

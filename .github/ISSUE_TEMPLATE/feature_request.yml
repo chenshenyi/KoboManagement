@@ -1,0 +1,23 @@
+name: 功能提議
+description: 想要新功能或改善既有的功能
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解決什麼問題
+      description: 現在在 Kobo 或這個工具上怎麼做、哪裡不方便。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望怎麼做
+      description: 視窗上的操作或命令列的用法；有參考的工具（例：calibre Kobo Utilities）也可以寫。
+    validations:
+      required: true
+  - type: textarea
+    id: kobo
+    attributes:
+      label: 會改到 Kobo 上的什麼
+      description: 會寫資料庫、設定檔或書檔嗎？知道 Kobo 同步時會不會蓋回嗎？不確定可以留空。

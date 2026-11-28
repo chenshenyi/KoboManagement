@@ -1,0 +1,5 @@
+# betterleaks 規則：用內建預設；需要放行的項目加在下面並寫上理由。
+title = "KoboManagement"
+
+[extend]
+useDefault = true

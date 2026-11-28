@@ -1,0 +1,371 @@
+// 視窗與 Rust 之間的資料與事件（Rust 端以 app.global::<AppState>() 存取）
+
+import { TableColumnItem, TableColumnChoice, TableRow, FilterChoice } from "components/book_table.slint";
+import { ChangeRow } from "components/change_preview.slint";
+
+export { TableColumnItem, TableColumnChoice, TableRow, FilterChoice }
+
+export struct FileRow {
+    path: string,
+    name: string,
+    folder: string,
+    kind: string,
+    // 右邊正在編輯書籍資料的書
+    selected: bool,
+    // 有指定書籍資料或封面
+    marked: bool,
+}
+
+// 書庫頁側欄的分頁；dirty：這個分頁有未儲存的修改（標題加圓點）
+export struct SidebarTabItem {
+    key: string,
+    label: string,
+    dirty: bool,
+}
+
+// 側欄書櫃分頁的一個書櫃 tag：all＝已選的書全部在裡面；partial＝只有部分在（count 是「n/總數」）；
+// 兩者都不是＝都不在。pending 是還沒儲存的改動（加入中／移出中），空字串表示沒有；removing＝移出中（× 是取消）
+export struct SidebarShelf {
+    name: string,
+    count: string,
+    all: bool,
+    partial: bool,
+    pending: string,
+    removing: bool,
+}
+
+// 「管理書櫃」的一個書櫃：名稱與裡面有幾本書
+export struct ShelfAdminItem {
+    name: string,
+    books: int,
+}
+
+// 總覽頁的一個數字
+export struct FigureItem {
+    value: string,
+    label: string,
+}
+
+// 總覽頁的殘留摘要：類型、項數、大小
+export struct JunkRow {
+    label: string,
+    count: int,
+    size: string,
+}
+
+// 字型與螢幕保護頁的一個檔案：名稱、資訊（家族與粗細或尺寸、大小）、提醒（目前的閱讀字型、圖片太大）
+export struct ManagedRow {
+    name: string,
+    detail: string,
+    note: string,
+    // 螢幕保護程式圖片的縮圖（只在電腦的記憶體裡）；字型沒有
+    thumbnail: image,
+    has-thumbnail: bool,
+    selected: bool,
+}
+
+// 側欄「資訊」分頁哪些欄位跟 Kobo 上不同（欄位名稱旁的圓點）
+export struct MetaChanged {
+    title: bool,
+    author: bool,
+    publisher: bool,
+    language: bool,
+    isbn: bool,
+    series: bool,
+    series-number: bool,
+    description: bool,
+}
+
+// 側欄「批次編輯」分頁的一欄：mode 0 不改、1 設定、2 清空；current 是目前的值或「（多個值）」
+export struct BatchField {
+    key: string,
+    label: string,
+    mode: int,
+    current: string,
+    changed: bool,
+}
+
+// 「標為已讀」「標為未讀」：chosen＝已放進草稿
+export struct ReadActionItem {
+    label: string,
+    enabled: bool,
+    chosen: bool,
+}
+
+export enum DialogKind { confirm, info, error }
+
+export enum ResultKind { none, preview, done, failed }
+
+// 導覽列各頁的頁碼（AppState.page，導覽列由上而下的位置）；跟 Rust 的 NavPage（src/gui/nav.rs）同一份，測試比對
+export global Pages {
+    out property <int> overview: 0;
+    out property <int> import: 1;
+    out property <int> library: 2;
+    out property <int> notes: 3;
+    out property <int> tidy: 4;
+    out property <int> managed: 5;
+    out property <int> settings: 6;
+}
+
+export global AppState {
+    // ---------- 裝置 ----------
+    in property <bool> connected;
+    in property <string> volume;
+    // 沒連線時的原因（完整，可能多行）與側欄用的第一行
+    in property <string> status;
+    in property <string> status-summary;
+    // 讀不到是因為要先處理（例：上次寫入中斷），不是沒接上
+    in property <bool> blocked;
+    in property <int> sideloaded-count;
+    in property <int> store-count;
+    in property <int> shelf-count;
+    in property <float> storage-ratio;
+    in property <string> storage-text;
+    // 背景工作（轉檔）進行中
+    in property <bool> busy;
+    in property <string> busy-text;
+    // 0 總覽、1 匯入、2 書庫、3 筆記、4 整理、5 字型與螢幕保護、6 裝置設定（同導覽列由上而下）。換頁一律經 go-to-page（書庫有未儲存的修改時先問）
+    in property <int> page;
+    callback go-to-page(int);
+    // 從 Finder 拖檔到視窗上方、還沒放開時的提示（gui/finder_drop.rs）；空字串表示沒有在拖
+    in property <string> drop-hint;
+    // 放開了但沒有加入時，視窗頂端的提示（幾個檔案、原因）；顯示幾秒後清空
+    in-out property <string> drop-notice;
+    callback reload();
+    callback eject();
+
+    // ---------- 總覽 ----------
+    // 「裝置」卡片的列（label 是標籤、value 是值），全部唯讀
+    in property <[FigureItem]> device-rows;
+    in property <[FigureItem]> library-stats;
+    in property <[string]> unindexed;
+    // 跟上次接上 Kobo 時比較（裝置快照）：一行說明與明細
+    in property <string> changes-summary;
+    in property <[string]> changes;
+    in property <[string]> drive-pending;
+    in property <[JunkRow]> junk-rows;
+    in property <string> junk-total;
+    // 閱讀紀錄匯出成 Markdown（只讀不寫 Kobo；按鈕在筆記頁）
+    callback export-reading-log();
+    // 備份資料夾（XDG 的資料位置底下，家目錄寫成 ~）與「在 Finder 顯示備份資料夾」
+    in property <string> backups-path;
+    callback open-backups();
+
+    // ---------- 整理 ----------
+    in property <[string]> shelve-lines;
+    in property <int> shelve-count;
+    in property <[string]> clean-lines;
+    in property <int> clean-count;
+    callback run-shelve();
+    callback run-clean();
+    // Kobo 在掃描之後重新連線過：清除要先重新讀取
+    in property <bool> clean-needs-reload;
+    callback check-volume();
+    // 匯入時暫存、等著歸櫃時寫進資料庫的書籍資料（這台電腦上；Kobo 沒接上也列）
+    in property <[string]> pending-lines;
+    in property <int> pending-count;
+    // 太舊（記下超過 30 天還沒被 Kobo 匯入）或別台 Kobo 的
+    in property <int> pending-stale-count;
+    callback clear-pending(bool);
+
+    // ---------- 匯入 ----------
+    in property <[FileRow]> files;
+    in property <[string]> encodings;
+    in-out property <string> import-encoding: "auto";
+    in property <ResultKind> import-result;
+    in property <string> import-result-title;
+    in property <[string]> import-result-lines;
+    callback add-files();
+    callback remove-file(string);
+    callback toggle-file(string);
+    callback clear-files();
+    callback preview-import();
+    callback run-import();
+
+    // ---------- 書庫 ----------
+    in property <string> library-view;
+    in property <string> library-sort-hint;
+    // Rust 每次重寫成目前生效的搜尋字（有未儲存的修改、還沒決定儲存或放棄時維持原本的字）
+    in-out property <string> library-search;
+    in property <int> library-selected-count;
+    // 表格勾選欄標題的勾選框：0 清單上的書都沒選、1 選了一部分、2 全選
+    in property <int> library-check-state;
+    // 「已選 N 本，其中 M 本不在目前的清單裡」
+    in property <string> library-selection-text;
+    callback library-set-view(string);
+    callback library-search-changed(string);
+    // 點書：只選這本；勾選框：加入或移出選取
+    callback library-pick(string);
+    callback library-toggle(string);
+    // 選取（true）或取消選取目前清單上的書；被篩掉的已選書不動
+    callback library-select-visible(bool);
+    // 清除已選／未選、搜尋與表格的欄位篩選
+    callback library-clear-filters();
+
+    // ---------- 書庫的側欄 ----------
+    // 0 沒選書（書庫摘要）、1 一本、2 多本
+    in property <int> sidebar-mode;
+    in property <[SidebarTabItem]> sidebar-tabs;
+    in property <string> sidebar-tab;
+    callback sidebar-select-tab(string);
+    in property <[FigureItem]> sidebar-summary;
+    // 一本：Kobo 上的標題、檔案（書城書寫來源）；書籍資料的欄位在 SidebarMeta
+    in property <string> sidebar-book-title;
+    in property <string> sidebar-book-file;
+    // 「用檔名當標題」帶入的文字
+    in property <string> sidebar-file-stem;
+    in property <[SidebarShelf]> sidebar-shelves;
+    // 有部分已選的書在裡面的書櫃（顯示半實心的說明）
+    in property <bool> sidebar-any-partial;
+    // 0 全部加入（點 tag、新增書櫃）、1 全部移出（tag 上的 ×）、2 清空（移出所有書櫃）；只改草稿，按「儲存」才寫入
+    callback sidebar-shelf(int, string);
+    // 新增書櫃按 Enter：可以加入時回傳 true（清掉輸入框）；否則原因放在 hint（記在草稿裡，換選取時清掉）。
+    // 提示過「只差大小寫或空白」的名稱再按一次就照樣建立；改字時 edited 清掉提示
+    callback sidebar-new-shelf(string) -> bool;
+    callback sidebar-new-shelf-edited();
+    in property <string> sidebar-new-shelf-hint;
+    // 「管理書櫃」：Kobo 上所有書櫃（沒選書時也看得到）；新增、改名、刪除各自確認、各自寫入，不併進「儲存」
+    in property <[ShelfAdminItem]> admin-shelves;
+    callback shelf-create(string);
+    callback shelf-rename(string, string);
+    callback shelf-delete(string);
+    in property <bool> sidebar-dirty;
+    // 只選一本而它被篩掉：看不見的書不能改，側欄只說明並提供「清除篩選」
+    in property <bool> sidebar-target-hidden;
+    callback sidebar-save();
+    callback sidebar-discard();
+
+    // ---------- 書庫頁的表格（選取沿用 library-pick／library-toggle） ----------
+    in property <[TableColumnItem]> table-columns;
+    in property <int> table-fixed-total;
+    in property <int> table-rigid-total;
+    in property <int> table-stretch-count;
+    in property <[TableColumnChoice]> table-column-choices;
+    in property <[TableRow]> table-rows;
+    in property <string> table-summary;
+    in property <bool> table-filtered;
+    callback table-sort(string);
+    callback table-filter(string, string);
+    // 勾選清單的篩選：開著浮層的欄出現的值（整個書庫的本數）；打開、搜尋、勾或取消一個值、全選或全不選
+    in property <[FilterChoice]> table-filter-choices;
+    callback table-filter-open(string);
+    callback table-filter-search(string);
+    callback table-filter-choice(string, string, bool);
+    callback table-filter-all(string, bool);
+    // 表格上方的「清除篩選」：清除所有篩選（同 library-clear-filters）
+    callback table-clear-filters();
+    callback table-toggle-column(string);
+    callback table-move-column(string, bool);
+    // 欄位選單拖曳排序：欄位放到插入點
+    callback table-move-column-to(string, int);
+    // 清單內拖曳的內容（Rust 給一個固定的值）
+    in property <data-transfer> drag-payload;
+    callback table-reset-columns();
+    // 表格上方的「匯出…」：目前顯示的欄位、排序與篩選存成 CSV
+    callback table-export();
+    // 雙擊一列：把這本書交給側欄（只接受目前看得到、而且就是唯一選取的書）；接受時畫面把焦點移到側欄的欄位
+    callback table-activate(string) -> bool;
+    // 篩選框要放回目前生效的篩選字（有未儲存的修改、還沒決定儲存或放棄時）
+    in-out property <int> table-filter-reset;
+    // 雙擊後側欄目前分頁的第一個欄位取得焦點
+    in-out property <int> sidebar-focus-serial;
+
+    // ---------- 字型與螢幕保護 ----------
+    in property <[ManagedRow]> font-rows;
+    in property <[string]> font-notes;
+    in property <string> font-summary;
+    in property <[ManagedRow]> screensaver-rows;
+    in property <[string]> screensaver-notes;
+    in property <string> screensaver-summary;
+    // 0 字型、1 螢幕保護程式圖片
+    callback add-managed(int);
+    callback remove-managed(int, string);
+    // 螢幕保護程式圖片：點一張在右邊預覽（再點一次收起來）、改檔名（不含副檔名，副檔名保留）
+    in property <string> screensaver-selected;
+    in property <string> screensaver-selected-stem;
+    in property <image> screensaver-preview;
+    in property <bool> screensaver-has-preview;
+    in property <string> screensaver-preview-caption;
+    callback select-screensaver(string);
+    callback rename-screensaver(string);
+
+    // ---------- 對話框 ----------
+    in property <bool> dialog-visible;
+    in property <DialogKind> dialog-kind;
+    in property <string> dialog-title;
+    in property <[string]> dialog-lines;
+    in property <string> dialog-confirm-text;
+    // 確認與取消之間的「放棄修改」；空字串表示沒有
+    in property <string> dialog-discard-text;
+    // 取消鈕的文字；空字串是「取消」
+    in property <string> dialog-cancel-text;
+    in property <bool> dialog-destructive;
+    // 內容下方可收合的清單（例如垃圾桶裡的項目）；沒有時 title 是空的
+    in property <string> dialog-details-title;
+    // 清單下面接著的內容
+    in property <[string]> dialog-lines-after;
+    in property <[string]> dialog-details;
+    // 內容上方的「舊值 → 新值」預覽（書庫側欄的儲存）；沒有時是空的
+    in property <[ChangeRow]> dialog-preview-rows;
+    in property <[string]> dialog-preview-warnings;
+    in property <string> dialog-preview-summary;
+    in property <bool> dialog-details-expanded;
+    callback dialog-toggle-details();
+    callback dialog-confirm();
+    callback dialog-discard();
+    callback dialog-close();
+
+    // 背景工作完成（Rust 內部使用：從工作執行緒回到 UI 執行緒）
+    callback background-finished();
+}
+
+// 書庫側欄的書籍資料（單本「資訊」「閱讀」「檔案」分頁、多本「批次編輯」分頁）。
+// 改動只進 Rust 的草稿，按側欄底部的「儲存」才寫入
+export global SidebarMeta {
+    // ---------- 單本「資訊」 ----------
+    // 書城的書全部唯讀（同步會蓋回）
+    in property <bool> editable;
+    // 輸入框裡的字（Rust 每次重寫成草稿裡的字或 Kobo 上的值）；鍵名同 edited 的第一個參數
+    in-out property <string> title;
+    in-out property <string> author;
+    in-out property <string> publisher;
+    in-out property <string> language;
+    in-out property <string> isbn;
+    in-out property <string> series;
+    in-out property <string> series-number;
+    in-out property <string> description;
+    in property <MetaChanged> changed;
+    // ISBN 欄目前的值不是 ISBN 時的說明（例：epub 的識別碼）
+    in property <string> isbn-note;
+    callback edited(string, string);
+    // 草稿有問題、不能儲存的原因（格式不對、標題清空…）
+    in property <[string]> problems;
+
+    // ---------- 單本「閱讀」 ----------
+    in property <string> status;
+    in property <[FigureItem]> reading-stats;
+    // 0 標為已讀、1 標為未讀
+    in property <[ReadActionItem]> read-actions;
+    // 已放進草稿的動作，或按鈕停用的原因（例：已經是已讀）
+    in property <string> read-hint;
+    callback read-action(int);
+
+    // ---------- 單本「檔案」 ----------
+    in property <[FigureItem]> file-rows;
+    in property <[FigureItem]> source-rows;
+
+    // ---------- 多本「批次編輯」 ----------
+    in property <BatchField> batch-author;
+    in property <BatchField> batch-publisher;
+    in property <BatchField> batch-language;
+    in property <BatchField> batch-series;
+    in-out property <string> batch-author-text;
+    in-out property <string> batch-publisher-text;
+    in-out property <string> batch-language-text;
+    in-out property <string> batch-series-text;
+    // 已選的書裡有書城書：停用書籍資料欄位（書櫃分頁照常），batch-note 說明原因
+    in property <bool> batch-locked;
+    in property <string> batch-note;
+    callback batch-mode(string, int);
+    callback batch-edited(string, string);
+}

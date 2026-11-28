@@ -1,0 +1,7 @@
+# mise run fmt 以 --config-path 讀這個檔（直接跑 cargo fmt 不會讀到）
+style_edition = "2024"
+newline_style = "Unix"
+max_width = 120
+use_small_heuristics = "Max"
+use_field_init_shorthand = true
+use_try_shorthand = true

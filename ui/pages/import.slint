@@ -1,0 +1,188 @@
+// 匯入書籍：左邊檔案清單（txt 編碼在「加入檔案…」旁邊），右邊選取的書的書籍資料（import-info.slint）
+
+import { ComboBox, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState, ResultKind, FileRow } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, Chip, Badge, ActionButton, ButtonStyle, Field, TextField, SearchField, EmptyState } from "../widgets.slint";
+import { ResultPanel } from "common.slint";
+import { ImportInfoPanel } from "import-info.slint";
+
+component FileItem inherits Rectangle {
+    in property <FileRow> item;
+    height: 52px;
+    border-radius: Theme.radius-small;
+    background: item.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: item.name;
+    accessible-checkable: true;
+    accessible-checked: item.selected;
+    accessible-action-default => { AppState.toggle-file(item.path); }
+    // 點一下加入或移出選取（右邊編輯選取的書的書籍資料）
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AppState.toggle-file(item.path); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 10px;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 8px;
+            background: Theme.accent-soft;
+            Icon {
+                icon: @image-url("../icons/file.svg");
+                label: "檔案";
+                tint: Theme.accent;
+                size: 17px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.name;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 500;
+                overflow: elide;
+            }
+            Text {
+                text: item.folder;
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        if item.marked: Badge {
+            text: "有資料";
+            y: (parent.height - self.height) / 2;
+            tint: Theme.success;
+            fill: Theme.success-soft;
+        }
+        Badge {
+            text: item.kind;
+            y: (parent.height - self.height) / 2;
+            tint: item.kind == "txt → 繁體 epub" ? Theme.accent : Theme.secondary;
+            fill: item.kind == "txt → 繁體 epub" ? Theme.accent-soft : Theme.field;
+        }
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            background: remove.has-hover ? Theme.danger-soft : transparent;
+            accessible-role: button;
+            accessible-label: "從清單移除「\{item.name}」";
+            accessible-action-default => { AppState.remove-file(item.path); }
+            Icon {
+                icon: @image-url("../icons/close.svg");
+                tint: remove.has-hover ? Theme.danger : Theme.tertiary;
+                size: 14px;
+            }
+            remove := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { AppState.remove-file(item.path); }
+            }
+        }
+    }
+}
+
+export component ImportPage inherits VerticalLayout {
+    padding: Theme.page-padding;
+    spacing: 18px;
+    HorizontalLayout {
+        spacing: Theme.gap;
+        vertical-stretch: 1;
+        VerticalLayout {
+            spacing: 18px;
+            horizontal-stretch: 1;
+            Card {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        SectionTitle {
+                            text: AppState.files.length > 0 ? "要匯入的檔案（\{AppState.files.length}）" : "要匯入的檔案";
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if AppState.files.length > 0: ActionButton {
+                            text: "清空";
+                            kind: ButtonStyle.ghost;
+                            clicked => { AppState.clear-files(); }
+                        }
+                        // txt 的編碼（其他格式不轉檔，用不到）；作者、書櫃等在右邊的書籍資料逐本填
+                        Text {
+                            text: "txt 編碼";
+                            color: Theme.secondary;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                        }
+                        ComboBox {
+                            accessible-label: "txt 編碼";
+                            model: AppState.encodings;
+                            current-value <=> AppState.import-encoding;
+                        }
+                        ActionButton {
+                            text: "加入檔案…";
+                            icon: @image-url("../icons/plus.svg");
+                            has-icon: true;
+                            clicked => { AppState.add-files(); }
+                        }
+                    }
+                    if AppState.files.length == 0: Rectangle {
+                        vertical-stretch: 1;
+                        min-height: 140px;
+                        border-radius: Theme.radius-small;
+                        border-width: 1.5px;
+                        border-color: Theme.border;
+                        background: drop-touch.has-hover ? Theme.field : transparent;
+                        EmptyState {
+                            icon: @image-url("../icons/import.svg");
+                            title: "還沒有選擇檔案";
+                            message: "按這裡或「加入檔案…」選擇 epub、pdf、txt 等電子書，也可以從 Finder 拖進來";
+                        }
+                        drop-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { AppState.add-files(); }
+                        }
+                    }
+                    if AppState.files.length > 0: ListView {
+                        vertical-stretch: 1;
+                        min-height: 140px;
+                        for row in AppState.files: FileItem { item: row; }
+                    }
+                }
+            }
+        }
+        ImportInfoPanel { width: 300px; }
+    }
+    if AppState.import-result != ResultKind.none: ResultPanel {
+        kind: AppState.import-result;
+        title: AppState.import-result-title;
+        lines: AppState.import-result-lines;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        ActionButton {
+            text: "預覽";
+            enabled: !AppState.busy;
+            clicked => { AppState.preview-import(); }
+        }
+        ActionButton {
+            text: "匯入";
+            kind: ButtonStyle.primary;
+            icon: @image-url("../icons/import.svg");
+            has-icon: true;
+            enabled: !AppState.busy;
+            clicked => { AppState.run-import(); }
+        }
+    }
+}

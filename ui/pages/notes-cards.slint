@@ -1,0 +1,263 @@
+// 筆記頁的資料（Notes global，整個視窗只有一份；書庫側欄的「筆記」分頁也讀這裡）與一則標註、生字、手寫頁的卡片。
+// 標註與生字可以勾選、刪除（書城書與手寫不能刪，卡片上寫出原因）；按下後由 Rust 開確認框，確認才寫入。
+
+import { CheckBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Caption, Badge, ActionButton, ButtonStyle } from "../widgets.slint";
+import { FilterChoice } from "../components/filter_popup.slint";
+
+// 篩選的一個選項；key 空字串是「全部」
+export struct NoteChip {
+    key: string,
+    label: string,
+    count: int,
+    active: bool,
+}
+
+// 一則書籤或標註；location 是章節與章節內位置；id 是 BookmarkID；locked 是不能刪的原因（能刪時空字串）
+export struct NoteRow {
+    id: string,
+    locked: string,
+    checked: bool,
+    book: string,
+    kind: string,
+    location: string,
+    text: string,
+    note: string,
+    created: string,
+}
+
+export struct WordRow {
+    word: string,
+    book: string,
+    dictionary: string,
+    created: string,
+}
+
+// 一頁手寫：預覽是筆跡疊在頁面截圖上（縮小過）；problem 是合成失敗的原因；index 是在全部手寫頁裡的位置
+export struct MarkupRow {
+    index: int,
+    book: string,
+    location: string,
+    created: string,
+    files: string,
+    preview: image,
+    problem: string,
+}
+
+export global Notes {
+    // 0 標註、1 生字本、2 手寫
+    in property <int> view;
+    in property <[string]> views;
+    // 書櫃勾選清單（目前清單裡有項目的書所在的書櫃，含「（空）」＝未分類；三個清單共用）；shelf-filtering 是有沒勾的
+    in property <[FilterChoice]> shelves;
+    in property <bool> shelf-filtering;
+    // 按鈕上的字：全部書櫃，或勾了幾個
+    in property <string> shelf-summary;
+    // 標註是類型（可複選）、生字本是字典
+    in property <[NoteChip]> kinds;
+    in property <string> search;
+    in property <[NoteRow]> notes;
+    in property <[WordRow]> words;
+    in property <[MarkupRow]> markups;
+    in property <string> summary;
+    // 這個清單本身是空的（不是被篩選掉）時的標題與說明（包含韌體上沒有這個表）
+    in property <string> empty-title;
+    in property <string> empty-message;
+    in property <[string]> formats;
+    // 書庫側欄：選了一本時這本書的標註
+    in property <[NoteRow]> book-notes;
+    in property <string> book-summary;
+    in property <[MarkupRow]> book-markups;
+    // 勾選：筆記頁（目前篩選）與側欄（這本書）各自的勾選數、是否全勾
+    in property <int> checked-count;
+    in property <bool> all-checked;
+    in property <int> book-checked-count;
+    in property <bool> book-all-checked;
+    callback pick-view(int);
+    callback shelves-searched(string);
+    callback shelf-toggled(string, bool);
+    callback all-shelves(bool);
+    callback toggle-kind(string);
+    callback search-changed(string);
+    callback export(int);
+    callback export-book(int);
+    // 手寫：單頁存成 PNG（MarkupRow.index）、目前篩選的頁存成 PNG 到資料夾、合成 PDF、側欄這本書合成 PDF
+    callback export-markup-png(int);
+    callback export-markups-png();
+    callback export-markups-pdf();
+    callback export-book-markups-pdf();
+    // 刪除：book 是 true 時是書庫側欄的勾選
+    callback toggle-checked(string, bool);
+    callback toggle-all(bool);
+    callback delete-checked(bool);
+    callback delete-note(string);
+    callback delete-word(string);
+}
+
+// 一頁手寫：位置、時間、預覽與「存成 PNG…」
+export component MarkupCard inherits Rectangle {
+    in property <MarkupRow> item;
+    in property <bool> show-book: true;
+    in property <length> preview-height: 320px;
+    border-radius: Theme.radius-small;
+    background: Theme.field;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            Badge {
+                text: "手寫";
+                tint: Theme.accent;
+                fill: Theme.accent-soft;
+            }
+            Text {
+                text: root.show-book && root.item.location != "" ? "\{root.item.book} · \{root.item.location}"
+                    : root.show-book ? root.item.book : root.item.location;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.item.created;
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+        if root.item.problem == "": Image {
+            source: root.item.preview;
+            height: root.preview-height;
+            image-fit: contain;
+            horizontal-alignment: left;
+        }
+        if root.item.problem != "": Text {
+            text: root.item.problem;
+            color: Theme.danger;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Caption {
+                text: root.item.files;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                text: "存成 PNG…";
+                enabled: root.item.problem == "";
+                clicked => { Notes.export-markup-png(root.item.index); }
+            }
+        }
+    }
+}
+
+// 一則標註：類型、位置、時間；原文與筆記
+export component NoteCard inherits Rectangle {
+    in property <NoteRow> item;
+    // 側欄裡不重複寫書名；勾選也是側欄自己的
+    in property <bool> show-book: true;
+    in property <bool> in-sidebar: false;
+    border-radius: Theme.radius-small;
+    background: Theme.field;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            if root.item.id != "": CheckBox {
+                checked: root.item.checked;
+                toggled => { Notes.toggle-checked(root.item.id, root.in-sidebar); }
+            }
+            Badge {
+                text: root.item.kind;
+                tint: Theme.accent;
+                fill: Theme.accent-soft;
+            }
+            Text {
+                text: root.show-book && root.item.location != "" ? "\{root.item.book} · \{root.item.location}"
+                    : root.show-book ? root.item.book : root.item.location;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.item.created;
+                color: Theme.tertiary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+        if root.item.text != "": Text {
+            text: root.item.text;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        if root.item.note != "": Text {
+            text: "筆記：\{root.item.note}";
+            color: Theme.accent;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        if root.item.id != "": HorizontalLayout {
+            alignment: end;
+            if root.item.locked != "": Caption {
+                text: root.item.locked;
+                vertical-alignment: center;
+            }
+            if root.item.locked == "": ActionButton {
+                text: "刪除…";
+                kind: ButtonStyle.ghost;
+                clicked => { Notes.delete-note(root.item.id); }
+            }
+        }
+    }
+}
+
+// 一個生字；「刪除…」是從整個生字本刪除（確認框寫明）
+export component WordCard inherits Rectangle {
+    in property <WordRow> item;
+    border-radius: Theme.radius-small;
+    background: Theme.field;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Text {
+            text: root.item.word;
+            color: Theme.text;
+            font-size: Theme.font-heading;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Badge {
+            text: root.item.dictionary;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.item.book;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.item.created;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        ActionButton {
+            text: "刪除…";
+            kind: ButtonStyle.ghost;
+            clicked => { Notes.delete-word(root.item.word); }
+        }
+    }
+}

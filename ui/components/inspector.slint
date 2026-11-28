@@ -1,0 +1,87 @@
+// 檢查模式（⌘⇧I 或「說明 > 複製元件資訊」）：點一個元件，把它的資訊複製到剪貼簿，方便貼到群組討論。
+// InspectOverlay 蓋在整個視窗最上層，模式中所有點擊、捲動、按鍵都被它吃掉，底下的元件收不到，
+// 所以檢查時不可能觸發任何動作（儲存、清除…）。元件資訊由 Rust 依點擊座標找出（src/gui/inspect/）。
+// 整個視窗只有一份（單例），資料與事件在 Inspector global。
+
+import { Theme } from "../theme.slint";
+
+export global Inspector {
+    // 正在檢查模式
+    in-out property <bool> active;
+    // 複製完的提示（「已複製…」）；空字串表示不顯示
+    in-out property <string> notice;
+    // 目前的外觀（複製的資訊寫淺色或深色）
+    out property <bool> dark: Theme.dark;
+    // ⌘⇧I／選單：進入或離開（Rust 端先關掉彈出層、記住焦點，離開時還回去）
+    callback toggle();
+    // Esc 離開
+    callback cancel();
+    // 點了視窗上的 (x, y)（視窗的邏輯座標）
+    callback picked(length, length);
+}
+
+// 視窗頂端的提示條（拖檔沒有加入的提示也用）
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <color> tint;
+    // 放提示條的區域寬度（左右各留 20px）
+    in property <length> area-width;
+    width: min(area-width - 40px, label.preferred-width + 36px);
+    height: 34px;
+    x: (area-width - self.width) / 2;
+    y: 12px;
+    border-radius: 17px;
+    background: tint;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: Theme.popup-shadow;
+    label := Text {
+        text: root.text;
+        color: Theme.on-accent;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// 檢查模式中蓋在最上層：攔下所有點擊（改成回報座標）、捲動與按鍵（Esc 離開）
+export component InspectOverlay inherits Rectangle {
+    // 淡淡的外框，提醒現在不是一般操作
+    border-width: 3px;
+    border-color: Theme.accent;
+    keys := FocusScope {
+        init => { self.focus(); }
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                Inspector.cancel();
+            }
+            accept
+        }
+        capture-key-released(event) => { accept }
+    }
+    TouchArea {
+        mouse-cursor: crosshair;
+        // 換成視窗座標：沒有系統選單列時（測試後端）選單列在視窗裡，覆蓋層不在 (0, 0)
+        clicked => { Inspector.picked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        scroll-event(event) => { accept }
+    }
+    Banner {
+        text: "檢查模式：點一個元件複製它的資訊，Esc 取消";
+        tint: Theme.accent;
+        area-width: root.width;
+    }
+}
+
+// 複製完的提示，兩秒後消失
+export component InspectNotice inherits Rectangle {
+    Banner {
+        text: Inspector.notice;
+        tint: Theme.success;
+        area-width: root.width;
+    }
+    Timer {
+        interval: 2s;
+        running: true;
+        triggered => { Inspector.notice = ""; }
+    }
+}

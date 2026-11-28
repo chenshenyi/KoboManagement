@@ -1,0 +1,233 @@
+// 側欄分頁共用的小元件：未儲存圓點、可收合的區塊標題、唯讀的一行、欄位（標籤＋輸入框）、多行輸入框、三選一
+
+import { Theme } from "../../theme.slint";
+import { AppState, FigureItem } from "../../state.slint";
+import { Icon, Caption, TextField } from "../../widgets.slint";
+
+// 未儲存的圓點（分頁標題、欄位名稱、書櫃標籤）
+export component DirtyDot inherits Rectangle {
+    width: 7px;
+    height: 7px;
+    border-radius: 3.5px;
+    background: Theme.warning;
+    accessible-role: text;
+    accessible-label: "未儲存";
+}
+
+// 可收合區塊的標題列；內容由外面依 expanded 放（`if header.expanded: …`）
+export component SectionHeader inherits Rectangle {
+    in property <string> title;
+    in-out property <bool> expanded: true;
+    // 收合時也看得到這個區塊有未儲存的修改
+    in property <bool> dirty;
+    height: 26px;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-expanded: root.expanded;
+    accessible-action-default => { root.expanded = !root.expanded; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.expanded = !root.expanded; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: root.expanded ? "▾" : "▸";
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            width: 10px;
+        }
+        Text {
+            text: root.title;
+            color: touch.has-hover ? Theme.accent : Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if root.dirty && !root.expanded: DirtyDot { y: (parent.height - self.height) / 2; }
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 1px;
+            y: (parent.height - self.height) / 2;
+            background: Theme.border;
+        }
+    }
+}
+
+// 唯讀的一行：標籤在左、值在右（值太長時換行）
+export component ReadOnlyRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        width: 72px;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.value;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+export component ReadOnlyRows inherits VerticalLayout {
+    in property <[FigureItem]> rows;
+    spacing: 6px;
+    for row in root.rows: ReadOnlyRow {
+        label: row.label;
+        value: row.value;
+    }
+}
+
+// 欄位名稱（改過的加圓點）
+export component FieldLabel inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> dirty;
+    spacing: 5px;
+    alignment: start;
+    Text {
+        text: root.text;
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    if root.dirty: DirtyDot { y: (parent.height - self.height) / 2; }
+}
+
+// 單行欄位；表格雙擊時 takes-focus 的欄位取得焦點
+export component MetaInput inherits VerticalLayout {
+    in property <string> label;
+    in property <string> key;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <bool> dirty;
+    in property <bool> takes-focus;
+    callback edited(string, string);
+    private property <int> focus-serial: AppState.sidebar-focus-serial;
+    changed focus-serial => {
+        if root.takes-focus {
+            input.focus();
+        }
+    }
+    spacing: 5px;
+    FieldLabel {
+        text: root.label;
+        dirty: root.dirty;
+    }
+    input := TextField {
+        text <=> root.text;
+        placeholder: root.placeholder;
+        enabled: root.enabled;
+        edited(text) => { root.edited(root.key, text); }
+    }
+}
+
+// 多行輸入框（簡介）：同 TextField 的配色，文字換行、依內容長高
+export component TextArea inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> enabled <=> input.enabled;
+    callback edited(string);
+    accessible-role: text-input;
+    accessible-enabled: root.enabled;
+    accessible-value <=> root.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-action-set-value(value) => {
+        root.text = value;
+        root.edited(value);
+    }
+    forward-focus: input;
+    height: max(96px, input.preferred-height + 16px);
+    border-radius: Theme.radius-small;
+    background: Theme.input;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.input-border;
+    opacity: root.enabled ? 1 : 0.5;
+    if root.text == "": Text {
+        x: 10px;
+        y: 8px;
+        text: root.placeholder;
+        color: Theme.placeholder;
+        font-size: Theme.font-body;
+        accessible-role: none;
+    }
+    input := TextInput {
+        x: 10px;
+        y: 8px;
+        width: parent.width - 20px;
+        single-line: false;
+        wrap: word-wrap;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        selection-background-color: Theme.accent.with-alpha(0.4);
+        selection-foreground-color: Theme.text;
+        accessible-role: none;
+        edited => { root.edited(self.text); }
+    }
+}
+
+// 三選一的分段按鈕（批次編輯的「不改／設定／清空」）
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    in property <bool> enabled: true;
+    callback picked(int);
+    height: 26px;
+    border-radius: Theme.radius-small;
+    background: Theme.field;
+    opacity: root.enabled ? 1 : 0.5;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for option[index] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius-small - 2px;
+            background: index == root.selected ? Theme.card : transparent;
+            border-width: index == root.selected ? 1px : 0px;
+            border-color: Theme.border;
+            accessible-role: button;
+            accessible-label: option;
+            accessible-checked: index == root.selected;
+            accessible-action-default => { if root.enabled { root.picked(index); } }
+            Text {
+                text: option;
+                color: index == root.selected ? Theme.text : Theme.secondary;
+                font-size: Theme.font-small;
+                font-weight: index == root.selected ? 600 : 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.picked(index); }
+            }
+        }
+    }
+}
+
+// 帶警示圖示的提醒
+export component Notice inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 6px;
+    Icon {
+        icon: @image-url("../../icons/alert.svg");
+        label: "注意";
+        tint: Theme.warning;
+        size: 13px;
+        y: 1px;
+    }
+    Caption {
+        text: root.text;
+        color: Theme.warning;
+        horizontal-stretch: 1;
+    }
+}

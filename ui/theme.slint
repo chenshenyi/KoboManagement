@@ -1,0 +1,43 @@
+// 顏色與尺寸：跟隨系統的深色／淺色模式（Palette.color-scheme）
+
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> window: dark ? #1c1c1e : #f5f5f7;
+    out property <color> sidebar: dark ? #232326 : #ebebef;
+    out property <color> card: dark ? #2c2c2f : #ffffff;
+    out property <color> card-hover: dark ? #343438 : #f7f7fa;
+    out property <color> field: dark ? #1f1f22 : #f2f2f5;
+    out property <color> border: dark ? #3a3a3e : #e2e2e7;
+    out property <color> text: dark ? #f5f5f7 : #1d1d1f;
+    out property <color> secondary: dark ? #a1a1a8 : #6e6e76;
+    out property <color> tertiary: dark ? #75757c : #a0a0a8;
+    // 輸入框：邊框與提示字要在卡片上看得清楚（深色時 border、tertiary 對比不夠）
+    out property <color> input: dark ? #1a1a1c : #ffffff;
+    out property <color> input-border: dark ? #5c5c63 : #c4c4cb;
+    out property <color> placeholder: dark ? #8e8e95 : #7a7a82;
+
+    out property <color> accent: dark ? #0a84ff : #0071e3;
+    out property <color> accent-soft: dark ? #0a84ff33 : #0071e31a;
+    out property <color> on-accent: #ffffff;
+    out property <color> warning: dark ? #ff9f0a : #c25e00;
+    out property <color> warning-soft: dark ? #ff9f0a29 : #ff9f0a1f;
+    out property <color> danger: dark ? #ff453a : #d70015;
+    out property <color> danger-soft: dark ? #ff453a29 : #d700151a;
+    out property <color> success: dark ? #30d158 : #248a3d;
+    out property <color> success-soft: dark ? #30d15829 : #248a3d1a;
+    out property <color> scrim: dark ? #000000a0 : #00000059;
+    // 浮在上面的選單（表格的欄位選單）的陰影
+    out property <color> popup-shadow: dark ? #00000080 : #00000033;
+
+    out property <length> radius: 12px;
+    out property <length> radius-small: 8px;
+    out property <length> gap: 12px;
+    out property <length> page-padding: 28px;
+    out property <length> font-title: 22px;
+    out property <length> font-heading: 15px;
+    out property <length> font-body: 13px;
+    out property <length> font-small: 11.5px;
+}

@@ -1,0 +1,84 @@
+// 多本「批次編輯」分頁：作者、出版社、語言、系列，每欄「不改／設定／清空」；值不同時目前值顯示「（多個值）」。
+// 選取中有書城書時整頁停用（只顯示目前的值），上方說明原因；書櫃分頁照常
+
+import { Theme } from "../../theme.slint";
+import { AppState, SidebarMeta, BatchField } from "../../state.slint";
+import { Caption, TextField } from "../../widgets.slint";
+import { FieldLabel, Segmented, Notice } from "parts.slint";
+
+component BatchFieldRow inherits VerticalLayout {
+    in property <BatchField> field;
+    in-out property <string> text;
+    in property <bool> takes-focus;
+    in property <string> placeholder;
+    // 停用：只顯示目前的值
+    in property <bool> locked: SidebarMeta.batch-locked;
+    private property <int> focus-serial: AppState.sidebar-focus-serial;
+    changed focus-serial => {
+        if root.takes-focus && root.field.mode == 1 {
+            input.focus();
+        }
+    }
+    spacing: 5px;
+    HorizontalLayout {
+        spacing: 8px;
+        FieldLabel {
+            text: root.field.label;
+            dirty: root.field.changed;
+            horizontal-stretch: 1;
+        }
+        Segmented {
+            width: 150px;
+            options: ["不改", "設定", "清空"];
+            selected: root.field.mode;
+            enabled: !root.locked;
+            picked(index) => { SidebarMeta.batch-mode(root.field.key, index); }
+        }
+    }
+    // 不改：目前的值；設定：輸入框；清空：說明
+    if root.field.mode == 0: Caption {
+        text: "目前：\{root.field.current}";
+        color: Theme.tertiary;
+    }
+    input := TextField {
+        text <=> root.text;
+        placeholder: root.field.mode == 1 ? root.placeholder : "選「設定」後輸入";
+        enabled: root.field.mode == 1 && !root.locked;
+        height: root.field.mode == 1 ? 32px : 0px;
+        visible: root.field.mode == 1;
+        edited(text) => { SidebarMeta.batch-edited(root.field.key, text); }
+    }
+    if root.field.mode == 2: Caption {
+        text: "已選的每一本都清空（目前：\{root.field.current}）";
+        color: Theme.warning;
+    }
+}
+
+export component BatchEditTab inherits VerticalLayout {
+    alignment: start;
+    spacing: 14px;
+    if SidebarMeta.batch-note != "": Notice { text: SidebarMeta.batch-note; }
+    if !SidebarMeta.batch-locked: Caption {
+        text: "只顯示可以多本一起改的欄位。沒有選「設定」或「清空」的欄位不會改；按底部的「儲存」預覽後一次寫入。";
+    }
+    BatchFieldRow {
+        field: SidebarMeta.batch-author;
+        text <=> SidebarMeta.batch-author-text;
+        takes-focus: true;
+    }
+    BatchFieldRow {
+        field: SidebarMeta.batch-publisher;
+        text <=> SidebarMeta.batch-publisher-text;
+    }
+    BatchFieldRow {
+        field: SidebarMeta.batch-language;
+        text <=> SidebarMeta.batch-language-text;
+        placeholder: "例：zh-TW、en、ja";
+    }
+    BatchFieldRow {
+        field: SidebarMeta.batch-series;
+        text <=> SidebarMeta.batch-series-text;
+        placeholder: "系列名稱（各本的集數保留）";
+    }
+    Notice { text: "系列的寫法照 Kobo Utilities。"; }
+}

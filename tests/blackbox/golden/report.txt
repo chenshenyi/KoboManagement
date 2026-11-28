@@ -1,0 +1,35 @@
+== 容量：<依磁碟而定>
+
+== 側載書籍 11 本
+  [閱讀中]  30%  .kobo/google_drive/雲端講義.pdf
+  [未讀　]   0%  Books/小說/同名之書.epub
+  [閱讀中]  45%  Books/小說/星河旅人.kepub.epub
+  [未讀　]   0%  Books/小說/霧港來信.epub
+  [未讀　]   0%  Books/系列/apple.epub
+  [未讀　]   0%  Books/系列/Zebra.epub
+  [未讀　]   0%  Books/系列/第2冊.epub
+  [未讀　]   0%  Books/系列/第10冊.epub
+  [已讀完] 100%  Books/散文/山居筆記.pdf
+  [未讀　]   0%  Books/散文/同名之書.epub
+  [未讀　]   0%  Books/測試手冊.pdf
+
+== Kobo 書城書籍 2 本（1 本未下載）
+  書城示範：已下載
+  書城示範：未下載
+
+== Google Drive 上還沒下載到 Kobo 的檔案 1 個（執行 books 查看）
+
+== 書櫃
+  小說（2 本）
+  系列（4 本）
+  旅行（3 本）
+  未分類（4 本，執行 books 查看）
+
+== 尚未被 Kobo 匯入的檔案（退出 USB 後會自動匯入）
+  Books/新到的書.epub
+
+== 可清除殘留（共 263B，執行 clean 查看細節）
+  Finder 垃圾桶: 2 項，128B
+  AppleDouble: 1 項，47B
+  .DS_Store: 2 項，49B
+  Spotlight 索引: 1 項，39B

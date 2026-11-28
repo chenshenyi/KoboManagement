@@ -1,0 +1,166 @@
+// 表格篩選浮層裡的勾選清單（書櫃、作者、格式…：整個書庫裡這一欄出現的值），與勾選欄標題的「已選／未選」。
+// 通用元件：資料與事件都經屬性、callback，不讀 AppState。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icon, ActionButton, ButtonStyle, SearchField } from "../widgets.slint";
+
+// 勾選清單的一項：value 是篩選用的值（空值是空字串），label 是畫面上的名稱（空值寫「（空）」），books 是整個書庫裡的本數
+export struct FilterChoice {
+    value: string,
+    label: string,
+    books: int,
+    checked: bool,
+}
+
+// 勾選框；partial 是「選了一部分」（橫線）
+export component CheckMark inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> partial;
+    private property <bool> filled: root.checked || root.partial;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    border-width: root.filled ? 0px : 1.5px;
+    border-color: Theme.tertiary;
+    background: root.filled ? Theme.accent : transparent;
+    if root.filled: Icon {
+        icon: root.checked ? @image-url("../icons/check.svg") : @image-url("../icons/minus.svg");
+        tint: Theme.on-accent;
+        size: 13px;
+    }
+}
+
+// 一列：勾選框、名稱、本數；點整列切換
+component ChoiceRow inherits Rectangle {
+    in property <string> label;
+    in property <string> trailing;
+    in property <bool> checked;
+    callback toggled();
+    height: 28px;
+    border-radius: 5px;
+    background: touch.has-hover ? Theme.field : transparent;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 6px;
+        spacing: 8px;
+        CheckMark {
+            checked: root.checked;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.trailing;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// 勾選清單：搜尋、全選／全不選、可捲動的清單；multi-value（書櫃）時寫明「有任一個勾選的就顯示」
+export component ChoiceList inherits VerticalLayout {
+    in property <[FilterChoice]> choices;
+    in property <bool> multi-value;
+    in property <string> label;
+    // 清單最下面的說明（筆記頁的書櫃篩選數的是有筆記的書）
+    in property <string> note: "本數是整個書庫的；之後新出現的值不會自動勾選。";
+    callback searched(string);
+    callback toggled(string, bool);
+    callback all(bool);
+    spacing: 8px;
+    search := SearchField {
+        height: 28px;
+        placeholder: "搜尋\{root.label}";
+        init => { self.focus(); }
+        edited(text) => { root.searched(text); }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        ActionButton {
+            text: "全選";
+            kind: ButtonStyle.ghost;
+            clicked => { root.all(true); }
+        }
+        ActionButton {
+            text: "全不選";
+            kind: ButtonStyle.ghost;
+            clicked => { root.all(false); }
+        }
+    }
+    if root.multi-value: Text {
+        text: "一本書可以在好幾個書櫃：有任一個勾選的書櫃就顯示。";
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    if root.choices.length == 0: Text {
+        text: search.text == "" ? "沒有任何值" : "沒有符合的值";
+        color: Theme.tertiary;
+        font-size: Theme.font-small;
+    }
+    ScrollView {
+        height: min(root.choices.length * 28px, 252px);
+        VerticalLayout {
+            for choice in root.choices: ChoiceRow {
+                label: choice.label;
+                trailing: "\{choice.books} 本";
+                checked: choice.checked;
+                toggled => { root.toggled(choice.value, !choice.checked); }
+            }
+        }
+    }
+    Text {
+        text: root.note;
+        color: Theme.tertiary;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+}
+
+// 勾選欄標題的篩選：已選、未選（0 全部、1 只看已選、2 只看未選）；至少留一個勾選
+export component SelectionChoices inherits VerticalLayout {
+    in property <int> view;
+    callback changed(int);
+    private property <bool> picked: root.view != 2;
+    private property <bool> unpicked: root.view != 1;
+    pure function next(picked: bool, unpicked: bool) -> int {
+        picked && unpicked ? 0 : picked ? 1 : 2
+    }
+    spacing: 2px;
+    ChoiceRow {
+        label: "已選";
+        checked: root.picked;
+        toggled => {
+            if !root.picked || root.unpicked {
+                root.changed(root.next(!root.picked, root.unpicked));
+            }
+        }
+    }
+    ChoiceRow {
+        label: "未選";
+        checked: root.unpicked;
+        toggled => {
+            if !root.unpicked || root.picked {
+                root.changed(root.next(root.picked, !root.unpicked));
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# 讓 Git LFS 上傳這次 push 的 commit 用到的物件（core.hooksPath 指到這裡後，git lfs install 的 hook 不會被執行）。
+command -v mise >/dev/null 2>&1 || { echo "pre-push: PATH 裡沒有 mise，請在有 mise 的 shell 裡 push" >&2; exit 1; }
+exec mise exec -- git lfs pre-push "$@"

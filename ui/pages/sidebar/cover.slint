@@ -1,0 +1,167 @@
+// 單本「檔案」分頁的〔書封〕：目前的封面、選圖片、預覽、套用、還原原封面。
+// 預設只覆寫 Kobo 的封面快取（不改書檔、不寫資料庫），有自己的「套用」，不併進側欄的「儲存」；
+// 勾選「同時改寫書檔裡的封面」才改 epub／kepub 書檔（這個工具唯一會改書檔的地方），可以「還原原書檔」
+
+import { CheckBox } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Caption, ActionButton, ButtonStyle } from "../../widgets.slint";
+import { SectionHeader, Notice } from "parts.slint";
+
+export global SidebarCover {
+    // 側欄只選了一本時才顯示
+    in property <bool> visible;
+    in property <image> current;
+    in property <bool> has-current;
+    in property <string> current-caption;
+    // 選好、還沒套用的圖片（縮成書庫清單的尺寸）
+    in property <image> chosen;
+    in property <bool> has-chosen;
+    in property <string> chosen-caption;
+    in property <bool> can-choose;
+    in property <bool> can-apply;
+    in property <bool> can-restore;
+    // 不能換的原因，或下一步該做什麼
+    in property <string> hint;
+    in property <string> backup-caption;
+    in property <bool> pdf;
+    // 改寫書檔：這本可不可以改寫、目前有沒有勾、說明、能不能還原原書檔、是不是 Google Drive 的書
+    in property <bool> can-rewrite-book;
+    in property <bool> rewrite-book;
+    in property <string> book-caption;
+    in property <bool> can-restore-book;
+    in property <bool> drive;
+    callback choose();
+    callback set-rewrite-book(bool);
+    callback restore-book();
+    callback clear();
+    callback apply();
+    callback restore();
+}
+
+// 一張封面：固定高度的框，圖等比例放進去；沒有圖時顯示說明
+component CoverFrame inherits VerticalLayout {
+    in property <image> source;
+    in property <bool> present;
+    in property <string> caption;
+    in property <string> empty-text;
+    in property <bool> highlighted;
+    spacing: 4px;
+    Rectangle {
+        height: 168px;
+        border-radius: Theme.radius-small;
+        border-width: 1px;
+        border-color: root.highlighted ? Theme.accent : Theme.border;
+        background: Theme.field;
+        if root.present: Image {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            source: root.source;
+            image-fit: contain;
+            accessible-role: image;
+            accessible-label: root.caption;
+        }
+        if !root.present: Caption {
+            x: 8px;
+            width: parent.width - 16px;
+            text: root.empty-text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    Caption {
+        text: root.caption;
+        wrap: word-wrap;
+    }
+}
+
+export component CoverSection inherits VerticalLayout {
+    alignment: start;
+    spacing: 10px;
+    header := SectionHeader { title: "書封"; }
+    if header.expanded: VerticalLayout {
+        spacing: 8px;
+        frames := HorizontalLayout {
+            spacing: 8px;
+            CoverFrame {
+                width: (frames.width - frames.spacing) / 2;
+                source: SidebarCover.current;
+                present: SidebarCover.has-current;
+                caption: SidebarCover.current-caption;
+                empty-text: "沒有封面快取";
+            }
+            CoverFrame {
+                width: (frames.width - frames.spacing) / 2;
+                source: SidebarCover.chosen;
+                present: SidebarCover.has-chosen;
+                caption: SidebarCover.has-chosen ? SidebarCover.chosen-caption : "新封面（預覽）";
+                empty-text: "還沒選圖片";
+                highlighted: SidebarCover.has-chosen;
+            }
+        }
+        Caption {
+            text: SidebarCover.hint;
+            color: SidebarCover.can-choose ? Theme.secondary : Theme.warning;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            ActionButton {
+                text: SidebarCover.has-chosen ? "換一張…" : "選圖片…";
+                enabled: SidebarCover.can-choose;
+                horizontal-stretch: 1;
+                clicked => { SidebarCover.choose(); }
+            }
+            ActionButton {
+                text: "套用";
+                kind: ButtonStyle.primary;
+                enabled: SidebarCover.can-apply;
+                horizontal-stretch: 1;
+                clicked => { SidebarCover.apply(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            ActionButton {
+                text: "取消選圖";
+                kind: ButtonStyle.ghost;
+                enabled: SidebarCover.has-chosen;
+                horizontal-stretch: 1;
+                clicked => { SidebarCover.clear(); }
+            }
+            ActionButton {
+                text: "還原原封面";
+                enabled: SidebarCover.can-restore;
+                horizontal-stretch: 1;
+                clicked => { SidebarCover.restore(); }
+            }
+        }
+        Caption {
+            text: SidebarCover.backup-caption;
+            color: Theme.tertiary;
+            wrap: word-wrap;
+        }
+        CheckBox {
+            text: "同時改寫書檔裡的封面（epub）";
+            enabled: SidebarCover.can-rewrite-book;
+            checked: SidebarCover.rewrite-book;
+            toggled => { SidebarCover.set-rewrite-book(self.checked); }
+        }
+        Caption {
+            text: SidebarCover.book-caption;
+            color: SidebarCover.can-rewrite-book ? Theme.tertiary : Theme.secondary;
+            wrap: word-wrap;
+        }
+        if SidebarCover.can-restore-book: ActionButton {
+            text: "還原成最初的書檔（第一次改寫前）";
+            clicked => { SidebarCover.restore-book(); }
+        }
+        if !SidebarCover.rewrite-book: Notice { text: "只換 Kobo 的封面快取，不改書檔；Kobo 重新產生縮圖時（書被重新匯入、快取被清）會回到原封面。"; }
+        if SidebarCover.rewrite-book: Notice { text: "會改寫 Kobo 上的書檔（檔名不變、資料庫不動）；有 DRM 或字型混淆的書會被拒絕。"; }
+        if SidebarCover.rewrite-book && SidebarCover.drive: Notice { text: "這本是 Google Drive 下載的書：Drive 重新同步或重新下載時，可能被雲端的原檔蓋回，或被 Kobo 當成新書。"; }
+        if SidebarCover.pdf: Notice { text: "PDF 的原封面是第一頁，快取被清或重新匯入時會回到第一頁。"; }
+        Notice { text: "Kobo 上沒有變或顯示不對時，按「還原原封面」換回。"; }
+    }
+}

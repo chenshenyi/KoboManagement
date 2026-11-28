@@ -1,0 +1,111 @@
+# 這個 repo 唯一的指令入口：mise run <task>（mise tasks 列出全部）。新 clone 先 `mise trust`。
+#
+#     mise run package            打包成 Kobo 管理.app 並安裝到 ~/Applications（日常使用只需要這個）
+#     mise run kobo -- report     直接跑命令列版（參數接在 -- 後面）
+#     mise run fmt                格式化 Rust
+#     mise run check              commit 前跑：格式、lint、資料夾規模、測試、依賴檢查
+#     mise run blackbox           黑箱驗證：對合成的假 Kobo 跑編譯出的 CLI（不在 check 裡）
+
+[hooks]
+# 每個 clone 在 mise install 後都用 repo 的 git hooks（.config/git/hooks）與 Git LFS；
+# LFS 自己的 hook 不安裝，由 .config/git/hooks 呼叫
+postinstall = "git config core.hooksPath .config/git/hooks && git lfs install --local --skip-repo"
+
+[tools]
+# 管理工具本身（Cargo.toml）；clippy、rustfmt 明確列出（GitHub 的 macOS runner 上 rustup 預設只裝 minimal profile）
+rust = { version = "1.100.0", components = "clippy,rustfmt" }
+# txt 轉 epub（https://github.com/ystyle/kaf-cli）；裝在 mise 的目錄，不進 repo
+"github:ystyle/kaf-cli" = "1.3.16"
+# 簡轉繁（OpenCC 官方 Python 套件附的 opencc 指令）。純 Rust 的 ferrous-opencc 斷詞跟官方不同，
+# 見 src/import/converters.rs；下面的 Python 與 uv 只為了安裝這個指令
+"pipx:opencc" = "1.4.2"
+python = "3.13.16"
+uv = "0.9.5"
+# 打包 .app（讀 Cargo.toml 的 [package.metadata.bundle]）與把 SVG 圖示轉成 PNG
+"cargo:cargo-bundle" = "0.12.0"
+"aqua:linebender/resvg" = "0.50.0"
+# 資料夾項目數與檔案長度（.config/sloc-guard.toml）
+"cargo:sloc-guard" = "0.6.0"
+# 依賴的授權、安全公告、來源（.config/deny.toml）與沒用到的依賴
+"aqua:EmbarkStudios/cargo-deny" = "0.22.0"
+"cargo:cargo-machete" = "0.10.1"
+# 二進位素材（.gitattributes）與 commit 前的密鑰掃描（.config/git/betterleaks.toml）
+"aqua:git-lfs/git-lfs" = "3.8.1"
+"aqua:betterleaks/betterleaks" = "1.10.1"
+
+[tasks.package]
+description = "打包成 Kobo 管理.app（含圖示）並安裝到 ~/Applications；第一次會先裝好工具"
+depends = ["install"]
+run = "packaging/package.sh"
+
+[tasks.install]
+description = "安裝 [tools] 的工具（Rust、kaf-cli、OpenCC、打包與檢查工具）"
+run = "mise install"
+
+[tasks.kobo]
+description = "執行命令列版（參數接在 -- 後面）；程式有改動會先重新編譯"
+run = "cargo run --release --quiet --locked --"
+
+[tasks.blackbox]
+description = "黑箱驗證：編譯 release 版，對合成的假 Kobo（tests/kobo-fixture）跑每個子命令並檢查資料庫與檔案"
+run = [
+  "cargo build --release --quiet --locked",
+  "python3 -I -B tests/blackbox/run.py --strict",
+]
+
+[tasks.fmt]
+description = "格式化 Rust"
+run = "cargo fmt --all -- --config-path .config/rustfmt.toml"
+
+[tasks."fmt:check"]
+description = "檢查 Rust 格式（不改檔）"
+run = "cargo fmt --all --check -- --config-path .config/rustfmt.toml"
+
+[tasks.lint]
+description = "clippy（Cargo.toml 的 [lints] 與 .config/clippy.toml；警告即失敗）"
+run = "cargo clippy --all-targets --locked"
+
+[tasks.test]
+description = "cargo test"
+run = "cargo test --locked"
+
+[tasks.tree]
+description = "資料夾項目數與檔案長度（超過 12 個或 400 行失敗，超過 5 個警告）"
+run = "sloc-guard check --config .config/sloc-guard.toml --color never"
+
+[tasks.deny]
+description = "依賴的授權、安全公告、重複版本與來源"
+run = "cargo deny --config .config/deny.toml check"
+
+[tasks.machete]
+description = "找出沒用到的依賴"
+run = "cargo machete"
+
+[tasks.secrets]
+description = "掃描這個 clone 所有 commit 有沒有密鑰（betterleaks）"
+run = "betterleaks git --no-banner --redact --log-level warn --config .config/git/betterleaks.toml ."
+
+[tasks."secrets:staged"]
+description = "掃描這次要 commit 的變更；git pre-commit hook 呼叫"
+run = "betterleaks git --staged --pre-commit --no-banner --redact --log-level warn --config .config/git/betterleaks.toml ."
+
+[tasks."lint:large-files"]
+description = "index 裡沒有超過上限、又沒走 Git LFS 的檔案"
+run = ".config/git/large-files.sh"
+
+[tasks."lint:large-files:staged"]
+description = "同上，只看這次要 commit 的檔案；git pre-commit hook 呼叫"
+run = ".config/git/large-files.sh --staged"
+
+[tasks.check]
+description = "commit 前跑的全部檢查，依序執行"
+run = [
+  { task = "fmt:check" },
+  { task = "lint:large-files" },
+  { task = "secrets" },
+  { task = "tree" },
+  { task = "lint" },
+  { task = "test" },
+  { task = "deny" },
+  { task = "machete" },
+]

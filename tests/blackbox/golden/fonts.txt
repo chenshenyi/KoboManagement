@@ -1,0 +1,5 @@
+== 字型（fonts/，2 個檔案，880B）
+  FixtureSerif-Bold.ttf（Fixture Serif，Bold 700，432B）  ← Kobo 目前的閱讀字型（Fixture Serif）
+  FixtureSerif-Regular.ttf（Fixture Serif，Regular 400，448B）  ← Kobo 目前的閱讀字型（Fixture Serif）
+Fixture Serif 沒有 Italic、Bold Italic（Kobo 會用其他樣式代替，不影響使用）
+內建字型在 fonts/kobo/，不列出、不能移除。

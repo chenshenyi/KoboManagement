@@ -1,0 +1,84 @@
+// 書庫：左邊書單（篩選、搜尋、表格），右邊側欄（library-sidebar.slint）
+
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card, SearchField, EmptyState } from "../widgets.slint";
+import { UnavailableState } from "common.slint";
+import { BookTable } from "../components/book_table.slint";
+import { LibrarySidebar } from "library-sidebar.slint";
+
+// 書單：表格（ui/components/book_table.slint），點一列只選這本、勾選框多選、雙擊把焦點移到側欄
+component LibraryList inherits Card {
+    vertical-stretch: 1;
+    horizontal-stretch: 1;
+    // 最小視窗時至少還看得到一列書
+    min-height: 64px;
+    if !AppState.connected: UnavailableState { }
+    if AppState.connected && AppState.table-rows.length == 0 && !AppState.table-filtered: EmptyState {
+        icon: @image-url("../icons/book.svg");
+        title: "這裡沒有書";
+        message: "換個篩選或關鍵字試試";
+    }
+    // 表格的欄位篩選讓清單變空時仍顯示表格，才能清除篩選
+    if AppState.connected && (AppState.table-rows.length > 0 || AppState.table-filtered): BookTable {
+        columns: AppState.table-columns;
+        fixed-total: AppState.table-fixed-total;
+        rigid-total: AppState.table-rigid-total;
+        stretch-count: AppState.table-stretch-count;
+        choices: AppState.table-column-choices;
+        rows: AppState.table-rows;
+        summary: AppState.table-summary;
+        filtered: AppState.table-filtered;
+        filter-reset: AppState.table-filter-reset;
+        sort(key) => { AppState.table-sort(key); }
+        filter-edited(key, text) => { AppState.table-filter(key, text); }
+        filter-choices: AppState.table-filter-choices;
+        filter-opened(key) => { AppState.table-filter-open(key); }
+        filter-searched(text) => { AppState.table-filter-search(text); }
+        filter-choice(key, value, checked) => { AppState.table-filter-choice(key, value, checked); }
+        filter-all(key, checked) => { AppState.table-filter-all(key, checked); }
+        selection-view: AppState.library-view == "selected" ? 1 : AppState.library-view == "unselected" ? 2 : 0;
+        selection-view-changed(view) => { AppState.library-set-view(view == 1 ? "selected" : view == 2 ? "unselected" : "all"); }
+        clear-filters => { AppState.table-clear-filters(); }
+        toggle-column(key) => { AppState.table-toggle-column(key); }
+        move-column(key, earlier) => { AppState.table-move-column(key, earlier); }
+        move-column-to(key, slot) => { AppState.table-move-column-to(key, slot); }
+        drag-payload: AppState.drag-payload;
+        reset-columns => { AppState.table-reset-columns(); }
+        export => { AppState.table-export(); }
+        row-clicked(id) => { AppState.library-pick(id); }
+        row-toggled(id) => { AppState.library-toggle(id); }
+        check-state: AppState.library-check-state;
+        // 沒有全選時選取清單上的書，全選時取消選取它們
+        toggle-all => { AppState.library-select-visible(AppState.library-check-state != 2); }
+        // 雙擊的兩下點擊已經只選了這本；接受時側欄目前分頁的欄位取得焦點
+        row-activated(id) => {
+            if AppState.table-activate(id) {
+                AppState.sidebar-focus-serial += 1;
+            }
+        }
+    }
+}
+
+export component LibraryPage inherits HorizontalLayout {
+    // 視窗矮（筆電、最小視窗）：間距縮小，讓表格多露幾列
+    in property <bool> compact;
+    // 視窗窄（接近最小寬度）：側欄窄一點，多留給表格
+    in property <bool> narrow;
+    // 左邊：搜尋、書單，搜尋框只跟書單一樣寬；頁面說明在左側欄「書庫」的提示、排序說明在側欄的書庫摘要
+    VerticalLayout {
+        horizontal-stretch: 1;
+        padding: root.compact ? 18px : Theme.page-padding;
+        padding-top: root.compact ? 14px : 22px;
+        padding-right: Theme.gap;
+        spacing: root.compact ? 8px : 12px;
+        SearchField {
+            text <=> AppState.library-search;
+            placeholder: "搜尋檔名或標題";
+            edited(text) => { AppState.library-search-changed(text); }
+        }
+        LibraryList { }
+    }
+    // 右側欄從頁面頂端到底部；最小視窗時窄一點，多留給表格
+    LibrarySidebar { width: root.narrow ? 264px : 300px; }
+}

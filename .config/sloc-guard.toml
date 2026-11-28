@@ -1,0 +1,42 @@
+# 資料夾項目數：檔案與子資料夾分開算，超過 5 個警告、超過 12 個失敗；.rs 檔超過 400 行失敗。
+version = "2"
+
+[scanner]
+gitignore = true
+exclude = ["**/.git/**", "**/.git", "**/target/**"]
+
+[content]
+extensions = ["rs"]
+# sloc-guard 不認得 .slint；ui/ 的檔案長度靠人工照同樣的上限拆
+max_lines = 400
+warn_threshold = 0.75
+skip_comments = true
+skip_blank = true
+
+[structure]
+max_files = 12
+max_dirs = 12
+max_depth = 16
+warn_files_at = 5
+warn_dirs_at = 5
+deny_files = ["*.bak", "*.tmp", ".DS_Store"]
+
+# 根目錄的檔案由 Cargo、git 固定放在這裡，不能搬進子資料夾（.claude/rules/repo/folders.md）
+[[structure.rules]]
+scope = ".."
+warn_files_at = 8
+reason = "根目錄的檔案由 Cargo、git 固定，不能搬進子資料夾"
+
+# 圖示是同一種東西的平行集合，拆資料夾沒有意義
+[[structure.rules]]
+scope = "../ui/icons"
+max_files = 24
+warn_files_at = 20
+reason = "圖示是同一類的平行素材"
+
+# 黑箱的 golden 是每個唯讀子命令一份的平行輸出，拆資料夾沒有意義
+[[structure.rules]]
+scope = "../tests/blackbox/golden"
+max_files = 24
+warn_files_at = 20
+reason = "golden 是每個子命令一份的平行輸出"

@@ -1,0 +1,143 @@
+// 單本「資訊」分頁：〔基本〕書名、作者、出版社、語言、ISBN／識別碼；〔系列〕系列、集數；〔簡介〕多行。
+// 只有改過的欄位會送出（欄位名稱旁的圓點），格式檢查只套用在改過的新值
+
+import { Theme } from "../../theme.slint";
+import { AppState, SidebarMeta } from "../../state.slint";
+import { Caption, ActionButton, ButtonStyle } from "../../widgets.slint";
+import { SectionHeader, MetaInput, FieldLabel, TextArea, Notice } from "parts.slint";
+
+export component InfoTab inherits VerticalLayout {
+    alignment: start;
+    spacing: 10px;
+    // 「用檔名當標題」前輸入框裡的文字，按「復原」放回去；換書或再打字就作廢
+    private property <string> typed-before-file-name;
+    private property <bool> can-undo-file-name: false;
+    private property <string> book: AppState.sidebar-book-file;
+    changed book => { root.can-undo-file-name = false; }
+    if !SidebarMeta.editable: Caption { text: "Kobo 書城的書全部唯讀：同步時會被蓋回。"; }
+
+    basic := SectionHeader {
+        title: "基本";
+        dirty: SidebarMeta.changed.title || SidebarMeta.changed.author || SidebarMeta.changed.publisher
+            || SidebarMeta.changed.language || SidebarMeta.changed.isbn;
+    }
+    if basic.expanded: VerticalLayout {
+        spacing: 10px;
+        MetaInput {
+            label: "書名";
+            key: "title";
+            text <=> SidebarMeta.title;
+            placeholder: "標題";
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.title;
+            takes-focus: true;
+            edited(key, text) => {
+                root.can-undo-file-name = false;
+                SidebarMeta.edited(key, text);
+            }
+        }
+        if SidebarMeta.editable: HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            if root.can-undo-file-name: ActionButton {
+                text: "復原";
+                kind: ButtonStyle.ghost;
+                clicked => {
+                    SidebarMeta.title = root.typed-before-file-name;
+                    SidebarMeta.edited("title", root.typed-before-file-name);
+                    root.can-undo-file-name = false;
+                }
+            }
+            ActionButton {
+                text: "用檔名當標題";
+                kind: ButtonStyle.ghost;
+                clicked => {
+                    root.typed-before-file-name = SidebarMeta.title;
+                    SidebarMeta.title = AppState.sidebar-file-stem;
+                    SidebarMeta.edited("title", AppState.sidebar-file-stem);
+                    root.can-undo-file-name = SidebarMeta.title != root.typed-before-file-name;
+                }
+            }
+        }
+        MetaInput {
+            label: "作者";
+            key: "author";
+            text <=> SidebarMeta.author;
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.author;
+            edited(key, text) => { SidebarMeta.edited(key, text); }
+        }
+        MetaInput {
+            label: "出版社";
+            key: "publisher";
+            text <=> SidebarMeta.publisher;
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.publisher;
+            edited(key, text) => { SidebarMeta.edited(key, text); }
+        }
+        MetaInput {
+            label: "語言";
+            key: "language";
+            text <=> SidebarMeta.language;
+            placeholder: "例：zh-TW、en、ja";
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.language;
+            edited(key, text) => { SidebarMeta.edited(key, text); }
+        }
+        MetaInput {
+            label: "ISBN／識別碼";
+            key: "isbn";
+            text <=> SidebarMeta.isbn;
+            placeholder: "10 或 13 碼";
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.isbn;
+            edited(key, text) => { SidebarMeta.edited(key, text); }
+        }
+        if SidebarMeta.isbn-note != "": Caption { text: SidebarMeta.isbn-note; }
+    }
+
+    series := SectionHeader {
+        title: "系列";
+        dirty: SidebarMeta.changed.series || SidebarMeta.changed.series-number;
+    }
+    if series.expanded: VerticalLayout {
+        spacing: 10px;
+        MetaInput {
+            label: "系列";
+            key: "series";
+            text <=> SidebarMeta.series;
+            placeholder: "清空＝移除系列";
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.series;
+            edited(key, text) => { SidebarMeta.edited(key, text); }
+        }
+        MetaInput {
+            label: "集數";
+            key: "series-number";
+            text <=> SidebarMeta.series-number;
+            placeholder: "例：1、2、1.5";
+            enabled: SidebarMeta.editable;
+            dirty: SidebarMeta.changed.series-number;
+            edited(key, text) => { SidebarMeta.edited(key, text); }
+        }
+        Notice { text: "系列的寫法照 Kobo Utilities。"; }
+    }
+
+    description := SectionHeader {
+        title: "簡介";
+        dirty: SidebarMeta.changed.description;
+    }
+    if description.expanded: VerticalLayout {
+        spacing: 5px;
+        FieldLabel {
+            text: "簡介";
+            dirty: SidebarMeta.changed.description;
+        }
+        TextArea {
+            text <=> SidebarMeta.description;
+            placeholder: "沒有簡介";
+            enabled: SidebarMeta.editable;
+            edited(text) => { SidebarMeta.edited("description", text); }
+        }
+    }
+}

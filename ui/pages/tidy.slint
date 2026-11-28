@@ -1,0 +1,165 @@
+// 整理：依資料夾自動歸櫃、清除 macOS 殘留與未下載的本地快取（取代 CLI 的 shelve、clean）
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, ActionButton, ButtonStyle } from "../widgets.slint";
+import { Unavailable } from "common.slint";
+
+component PlanCard inherits Card {
+    in property <string> title;
+    in property <string> description;
+    in property <string> done-text;
+    in property <[string]> lines;
+    in property <int> count;
+    in property <string> action;
+    in property <bool> destructive;
+    in property <image> icon;
+    // 不能執行的原因（例如 Kobo 重新連線過）；有值時按鈕停用並顯示這段文字
+    in property <string> blocked-reason;
+    callback run();
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 8px;
+                background: root.destructive ? Theme.danger-soft : Theme.accent-soft;
+                Icon {
+                    icon: root.icon;
+                    label: root.title;
+                    tint: root.destructive ? Theme.danger : Theme.accent;
+                    size: 17px;
+                }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                SectionTitle { text: root.title; }
+                Caption { text: root.description; }
+            }
+            ActionButton {
+                text: root.action;
+                kind: root.destructive ? ButtonStyle.danger : ButtonStyle.primary;
+                enabled: root.count > 0 && AppState.connected && !AppState.busy && root.blocked-reason == "";
+                y: (parent.height - self.height) / 2;
+                clicked => { root.run(); }
+            }
+        }
+        if root.blocked-reason != "": Text {
+            text: root.blocked-reason;
+            color: Theme.warning;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        if root.count == 0: HorizontalLayout {
+            spacing: 6px;
+            Icon {
+                icon: AppState.connected ? @image-url("../icons/check.svg")
+                    : AppState.blocked ? @image-url("../icons/alert.svg") : @image-url("../icons/info.svg");
+                label: AppState.connected ? "完成" : AppState.blocked ? "注意" : "提示";
+                tint: AppState.connected ? Theme.success : AppState.blocked ? Theme.warning : Theme.tertiary;
+                size: 15px;
+            }
+            Text {
+                text: AppState.connected ? root.done-text : AppState.blocked ? "\{Unavailable.title}：\{Unavailable.message}" : Unavailable.title;
+                color: AppState.connected ? Theme.success : AppState.blocked ? Theme.warning : Theme.tertiary;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+        if root.count > 0: VerticalLayout {
+            spacing: 3px;
+            for line in root.lines: Text {
+                text: line;
+                color: line == "" ? transparent : Theme.text;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+                min-height: 6px;
+            }
+        }
+    }
+}
+
+// 暫存的匯入資料：只在這台電腦上，Kobo 沒接上也列；清除只改暫存檔，不動 Kobo
+component PendingCard inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                SectionTitle { text: AppState.pending-count > 0 ? "暫存的匯入資料（\{AppState.pending-count} 本）" : "暫存的匯入資料"; }
+                Caption { text: "匯入時指定的書籍資料先存在這台 Mac，Kobo 匯入後歸櫃時寫進資料庫並刪掉。匯入後在書庫手動改過的欄位，歸櫃時會改回這裡的值。"; }
+            }
+            if AppState.pending-stale-count > 0: ActionButton {
+                text: "清除太舊或別台的…";
+                kind: ButtonStyle.ghost;
+                enabled: !AppState.busy;
+                y: (parent.height - self.height) / 2;
+                clicked => { AppState.clear-pending(true); }
+            }
+            ActionButton {
+                text: "全部清除…";
+                kind: ButtonStyle.danger;
+                enabled: AppState.pending-count > 0 && !AppState.busy;
+                y: (parent.height - self.height) / 2;
+                clicked => { AppState.clear-pending(false); }
+            }
+        }
+        if AppState.pending-lines.length == 0: Caption { text: "沒有暫存的匯入資料。"; }
+        for line in AppState.pending-lines: Text {
+            text: line;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component TidyPage inherits ScrollView {
+    // 整理頁開著時定期檢查 Kobo 是否重新連線過（重新連線後要先重新讀取才能清除）
+    Timer {
+        interval: 2s;
+        running: AppState.connected;
+        triggered => { AppState.check-volume(); }
+    }
+    VerticalLayout {
+        padding: Theme.page-padding;
+        spacing: 16px;
+        alignment: start;
+        PlanCard {
+            title: "依資料夾歸櫃";
+            description: "Kobo 的 Books 資料夾裡，以書櫃命名的子資料夾中的書，放進同名書櫃。只會放進，不會把書移出書櫃；書要先被 Kobo 匯入才會出現在這裡。";
+            done-text: "書櫃已是最新狀態。";
+            lines: AppState.shelve-lines;
+            count: AppState.shelve-count;
+            action: "歸櫃";
+            icon: @image-url("../icons/shelves.svg");
+            run => { AppState.run-shelve(); }
+        }
+        PendingCard { }
+        PlanCard {
+            title: "清除殘留與本地快取";
+            description: "Mac 在 Kobo 上留下的檔案（Finder 垃圾桶、隱藏的附屬檔與資料夾設定、Spotlight 搜尋索引），以及 Kobo 上顯示「未下載」的 Google Drive 與書城紀錄。";
+            done-text: "沒有需要清除的項目。";
+            lines: AppState.clean-lines;
+            count: AppState.clean-count;
+            action: "清除";
+            destructive: true;
+            icon: @image-url("../icons/close.svg");
+            blocked-reason: AppState.clean-needs-reload ? "Kobo 重新連線過，清單可能已經不準：請先按左下角的「重新讀取」再清除。" : "";
+            run => { AppState.run-clean(); }
+        }
+    }
+}

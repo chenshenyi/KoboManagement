@@ -1,0 +1,222 @@
+// 匯入頁右邊的「書籍資料」：清單選一本或多本後填書名、作者、出版社、語言、系列、集數、簡介、書櫃，txt 可選封面。
+// 書檔不改：資料先存在電腦上，Kobo 匯入後重新連線、按「整理」頁的歸櫃時寫進資料庫；封面放進 txt 轉出的 epub。
+// 多選時同一欄的值都一樣就顯示、不一樣顯示「（多個值）」，只能一本一本改的欄位（書名、集數、簡介）停用。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Card, SectionTitle, Caption, ActionButton, ButtonStyle, TextField, EmptyState } from "../widgets.slint";
+import { MetaInput, FieldLabel, TextArea } from "sidebar/parts.slint";
+
+export struct ImportShelf {
+    name: string,
+    // 選取的書每一本都有（否則是部分有，前面加「部分」）
+    all: bool,
+}
+
+export global ImportInfo {
+    in property <int> count;
+    // 輸入框裡的字（Rust 依選取的書重寫）；鍵名同 edited 的第一個參數
+    in-out property <string> title;
+    in-out property <string> author;
+    in-out property <string> publisher;
+    in-out property <string> language;
+    in-out property <string> series;
+    in-out property <string> series-number;
+    in-out property <string> description;
+    // 各欄的提示文字（「（多個值）」、「多選時不能改」…）
+    in property <string> title-hint;
+    in property <string> author-hint;
+    in property <string> publisher-hint;
+    in property <string> language-hint;
+    in property <string> series-hint;
+    in property <string> series-number-hint;
+    in property <string> description-hint;
+    // 多選：書名、集數、簡介停用
+    in property <bool> many;
+    in property <[ImportShelf]> shelves;
+    in property <bool> can-cover;
+    in property <string> cover-name;
+    callback edited(string, string);
+    // 加入了回傳 true（清空輸入框）；名稱要再確認或不能用時看 shelf-hint
+    callback add-shelf(string) -> bool;
+    in property <string> shelf-hint;
+    callback remove-shelf(string);
+    callback choose-cover();
+    callback clear-cover();
+}
+
+component ShelfTag inherits Rectangle {
+    in property <ImportShelf> shelf;
+    height: 26px;
+    border-radius: 13px;
+    background: shelf.all ? Theme.accent-soft : Theme.field;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 4px;
+        spacing: 4px;
+        Text {
+            text: shelf.all ? shelf.name : "\{shelf.name}（部分）";
+            color: shelf.all ? Theme.accent : Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 20px;
+            accessible-role: button;
+            accessible-label: "移除書櫃「\{shelf.name}」";
+            accessible-action-default => { ImportInfo.remove-shelf(shelf.name); }
+            Text {
+                text: "×";
+                color: remove.has-hover ? Theme.danger : Theme.tertiary;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            remove := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { ImportInfo.remove-shelf(shelf.name); }
+            }
+        }
+    }
+}
+
+component Fields inherits VerticalLayout {
+    spacing: 10px;
+    MetaInput {
+        label: "書名";
+        key: "title";
+        text <=> ImportInfo.title;
+        placeholder: ImportInfo.title-hint;
+        enabled: !ImportInfo.many;
+        edited(key, text) => { ImportInfo.edited(key, text); }
+    }
+    MetaInput {
+        label: "作者（txt 也寫進新產生的 epub）";
+        key: "author";
+        text <=> ImportInfo.author;
+        placeholder: ImportInfo.author-hint;
+        edited(key, text) => { ImportInfo.edited(key, text); }
+    }
+    MetaInput {
+        label: "出版社";
+        key: "publisher";
+        text <=> ImportInfo.publisher;
+        placeholder: ImportInfo.publisher-hint;
+        edited(key, text) => { ImportInfo.edited(key, text); }
+    }
+    MetaInput {
+        label: "語言（例：zh-TW）";
+        key: "language";
+        text <=> ImportInfo.language;
+        placeholder: ImportInfo.language-hint;
+        edited(key, text) => { ImportInfo.edited(key, text); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        MetaInput {
+            horizontal-stretch: 3;
+            label: "系列";
+            key: "series";
+            text <=> ImportInfo.series;
+            placeholder: ImportInfo.series-hint;
+            edited(key, text) => { ImportInfo.edited(key, text); }
+        }
+        MetaInput {
+            horizontal-stretch: 1;
+            label: "集數";
+            key: "series-number";
+            text <=> ImportInfo.series-number;
+            placeholder: ImportInfo.series-number-hint;
+            enabled: !ImportInfo.many;
+            edited(key, text) => { ImportInfo.edited(key, text); }
+        }
+    }
+    VerticalLayout {
+        spacing: 5px;
+        FieldLabel { text: "簡介"; }
+        TextArea {
+            text <=> ImportInfo.description;
+            placeholder: ImportInfo.description-hint;
+            enabled: !ImportInfo.many;
+            edited(text) => { ImportInfo.edited("description", text); }
+        }
+    }
+}
+
+component Shelves inherits VerticalLayout {
+    spacing: 6px;
+    FieldLabel { text: "書櫃（歸櫃時加入，可以多個）"; }
+    if ImportInfo.shelves.length > 0: FlexboxLayout {
+        spacing: 6px;
+        for shelf in ImportInfo.shelves: ShelfTag { shelf: shelf; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        new-shelf := TextField {
+            horizontal-stretch: 1;
+            placeholder: "書櫃名稱";
+            accepted(text) => {
+                if ImportInfo.add-shelf(text) {
+                    self.text = "";
+                }
+            }
+        }
+        ActionButton {
+            text: "加入";
+            kind: ButtonStyle.ghost;
+            enabled: new-shelf.text != "";
+            clicked => {
+                if ImportInfo.add-shelf(new-shelf.text) {
+                    new-shelf.text = "";
+                }
+            }
+        }
+    }
+    if ImportInfo.shelf-hint != "": Caption {
+        text: ImportInfo.shelf-hint;
+        color: Theme.warning;
+    }
+}
+
+component Cover inherits VerticalLayout {
+    spacing: 6px;
+    FieldLabel { text: "封面（txt）"; }
+    if !ImportInfo.can-cover: Caption { text: "只有 txt 能指定：轉 epub 時放進新產生的 epub。選到的都是 txt 才能設。"; }
+    if ImportInfo.can-cover: HorizontalLayout {
+        spacing: 6px;
+        Caption {
+            text: ImportInfo.cover-name == "" ? "（沒有指定）" : ImportInfo.cover-name;
+            color: ImportInfo.cover-name == "" ? Theme.tertiary : Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if ImportInfo.cover-name != "": ActionButton {
+            text: "取消";
+            kind: ButtonStyle.ghost;
+            clicked => { ImportInfo.clear-cover(); }
+        }
+        ActionButton {
+            text: "選擇圖片…";
+            clicked => { ImportInfo.choose-cover(); }
+        }
+    }
+}
+
+export component ImportInfoPanel inherits Card {
+    if ImportInfo.count == 0: EmptyState {
+        icon: @image-url("../icons/book.svg");
+        title: "書籍資料";
+        message: "點左邊清單的書（可以多選），指定書名、作者、書櫃等；不填就用書檔裡的";
+    }
+    if ImportInfo.count > 0: ScrollView {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
+            SectionTitle { text: ImportInfo.count > 1 ? "書籍資料（\{ImportInfo.count} 本）" : "書籍資料"; }
+            Caption { text: "不改書檔：先存在這台電腦，Kobo 匯入後重新連線、在「整理」頁歸櫃時寫進 Kobo 的資料庫。"; }
+            Fields { }
+            Shelves { }
+            Cover { }
+        }
+    }
+}

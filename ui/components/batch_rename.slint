@@ -1,0 +1,367 @@
+// 批次改標題：輸入（樣板／取代文字／去前綴）、書的順序（上下微調）、預覽、套用與存對照表。
+// 拆成幾個元件（BatchInputs、BatchOrderList、BatchApplyBar），放在書庫頁多選側欄的「批次改標題」分頁，預覽用通用的 ChangePreview。
+// 資料與事件在 BatchRename global：整個視窗只有一份（單例），所以不經屬性傳遞；通用元件（ChangePreview）不帶 global。
+
+import { ScrollView, CheckBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icon, Card, SectionTitle, Caption, Chip, ActionButton, ButtonStyle, Field, TextField } from "../widgets.slint";
+import { ChangeRow } from "change_preview.slint";
+
+export struct OrderRow {
+    id: string,
+    title: string,
+    // 檔案路徑；書城書寫「Kobo 書城」
+    detail: string,
+}
+
+export global BatchRename {
+    // 多選側欄停在「批次改標題」分頁（沒開時 Rust 不計算預覽）
+    in property <bool> open;
+    // 手動微調過順序（「依表格順序」可按）
+    in property <bool> adjusted;
+    // 依順序（第一本是編號最小的）
+    in property <[OrderRow]> order;
+    in property <[ChangeRow]> preview-rows;
+    in property <[string]> problems;
+    in property <[string]> warnings;
+    in property <string> summary;
+    // 0 樣板、1 取代文字、2 去前綴
+    in-out property <int> mode;
+    in-out property <string> template: "{#} {title}";
+    in-out property <string> start;
+    in-out property <string> find;
+    in-out property <string> replacement;
+    in-out property <bool> leading-only;
+    in-out property <string> prefix;
+    in-out property <bool> allow-duplicates;
+    in property <string> apply-label: "套用";
+    in property <bool> apply-enabled;
+    // 不能套用的原因；空字串表示可以套用
+    in property <string> apply-reason;
+    // 剛套用完的結果（「已改 N 本的標題」）；空字串表示還沒套用
+    in property <string> applied-text;
+    // 任何輸入變了：重算預覽，清掉上一次套用的結果
+    callback changed();
+    // 第 index 本往前（-1）或往後（1）移
+    callback move-book(int, int);
+    // 拖曳排序：第 from 本放到插入點 slot（0＝第一本之前、本數＝最後一本之後）
+    callback move-book-to(int, int);
+    // 拖曳的內容（Rust 給一個固定的值；.slint 裡建不了 data-transfer）
+    in property <data-transfer> drag-payload;
+    // 正在拖的是第幾本；沒在拖時是 -1（也用來只接受從這個清單拖來的）
+    in-out property <int> drag-from: -1;
+    // 不用微調過的順序，回到表格目前的排序
+    callback reset-order();
+    callback apply();
+    callback save-table();
+}
+
+// 上下移動的小按鈕
+component StepButton inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    opacity: root.enabled ? 1 : 0.3;
+    background: touch.has-hover && root.enabled ? Theme.field : transparent;
+    Text {
+        text: root.text;
+        color: Theme.accent;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component BatchInputs inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Chip {
+            text: "樣板";
+            active: BatchRename.mode == 0;
+            clicked => { BatchRename.mode = 0; BatchRename.changed(); }
+        }
+        Chip {
+            text: "取代文字";
+            active: BatchRename.mode == 1;
+            clicked => { BatchRename.mode = 1; BatchRename.changed(); }
+        }
+        Chip {
+            text: "去前綴";
+            active: BatchRename.mode == 2;
+            clicked => { BatchRename.mode = 2; BatchRename.changed(); }
+        }
+    }
+    if BatchRename.mode == 0: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 10px;
+            Field {
+                label: "命名樣板";
+                horizontal-stretch: 1;
+                TextField {
+                    text <=> BatchRename.template;
+                    placeholder: "例：春演-{#} {title}";
+                    edited => { BatchRename.changed(); }
+                }
+            }
+            Field {
+                label: "起始編號";
+                width: 96px;
+                TextField {
+                    min-width: 60px;
+                    text <=> BatchRename.start;
+                    placeholder: "1";
+                    edited => { BatchRename.changed(); }
+                }
+            }
+        }
+        Caption {
+            text: "{#} 編號（依下面的順序，至少補到 2 位：01、02…，超過 99 本自動多一位）、{#:3} 固定 3 位、{title} 目前標題、{file} 檔名；字面大括號寫 {{ }}。同一個樣板重跑不會疊加編號，換順序會重新編號。";
+        }
+    }
+    if BatchRename.mode == 1: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 10px;
+            Field {
+                label: "取代這段文字";
+                horizontal-stretch: 1;
+                TextField {
+                    text <=> BatchRename.find;
+                    placeholder: "字面比對、分大小寫";
+                    edited => { BatchRename.changed(); }
+                }
+            }
+            Field {
+                label: "取代成";
+                horizontal-stretch: 1;
+                TextField {
+                    text <=> BatchRename.replacement;
+                    placeholder: "可以留空（刪掉）";
+                    edited => { BatchRename.changed(); }
+                }
+            }
+        }
+        CheckBox {
+            text: "只取代標題開頭的那一處";
+            checked <=> BatchRename.leading-only;
+            toggled => { BatchRename.changed(); }
+        }
+    }
+    if BatchRename.mode == 2: Field {
+        label: "去掉這個前綴";
+        TextField {
+            text <=> BatchRename.prefix;
+            placeholder: "例：春演-";
+            edited => { BatchRename.changed(); }
+        }
+    }
+}
+
+export component BatchOrderList inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        SectionTitle {
+            text: "順序（\{BatchRename.order.length} 本）";
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        ActionButton {
+            text: "依表格順序";
+            kind: ButtonStyle.ghost;
+            enabled: BatchRename.adjusted;
+            clicked => { BatchRename.reset-order(); }
+        }
+    }
+    // 不自己捲動：側欄整體捲動，清單全部列出（側欄裡只有一層捲動）
+    Card {
+        VerticalLayout {
+            alignment: start;
+            for row[index] in BatchRename.order: Rectangle {
+                height: 48px;
+                // 放開時插在這一列之後（游標在下半部）還是之前
+                property <bool> after;
+                background: drag.dragging ? Theme.accent-soft : transparent;
+                // 按住拖曳排序（拖過門檻才算，點擊照常）；上下移動按鈕保留給鍵盤與輔助功能
+                drag := DragArea {
+                    data: BatchRename.drag-payload;
+                    allow-move: true;
+                    changed dragging => {
+                        if self.dragging {
+                            BatchRename.drag-from = index;
+                        }
+                    }
+                    drag-finished(action) => { BatchRename.drag-from = -1; }
+                    drop := DropArea {
+                        can-drop(event) => {
+                            if BatchRename.drag-from < 0 {
+                                return DragAction.none;
+                            }
+                            after = event.position.y > self.height / 2;
+                            return DragAction.move;
+                        }
+                        dropped(event) => {
+                            BatchRename.move-book-to(BatchRename.drag-from, after ? index + 1 : index);
+                            BatchRename.drag-from = -1;
+                            return DragAction.move;
+                        }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            spacing: 8px;
+                            Text {
+                                text: index + 1;
+                                width: 22px;
+                                color: Theme.tertiary;
+                                font-size: Theme.font-small;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 1px;
+                                horizontal-stretch: 1;
+                                // 側欄窄，標題常被截斷：滑鼠停在上面顯示完整標題
+                                Rectangle {
+                                    height: title-text.preferred-height;
+                                    title-text := Text {
+                                        width: 100%;
+                                        text: row.title;
+                                        color: Theme.text;
+                                        font-size: Theme.font-body;
+                                        overflow: elide;
+                                    }
+                                    Tooltip {
+                                        Rectangle {
+                                            background: Theme.card;
+                                            border-radius: 6px;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                            VerticalLayout {
+                                                padding: 8px;
+                                                Text {
+                                                    text: row.title;
+                                                    color: Theme.text;
+                                                    font-size: Theme.font-body;
+                                                    wrap: word-wrap;
+                                                    max-width: 320px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: row.detail;
+                                    color: Theme.tertiary;
+                                    font-size: Theme.font-small;
+                                    overflow: elide;
+                                }
+                            }
+                            StepButton {
+                                text: "↑";
+                                label: "第 \{index + 1} 本往前移";
+                                enabled: index > 0;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { BatchRename.move-book(index, -1); }
+                            }
+                            StepButton {
+                                text: "↓";
+                                label: "第 \{index + 1} 本往後移";
+                                enabled: index < BatchRename.order.length - 1;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { BatchRename.move-book(index, 1); }
+                            }
+                        }
+                    }
+                }
+                // 插入線：拖到這一列上時畫在會插入的那一邊
+                if drop.has-drag: Rectangle {
+                    y: after ? parent.height - 2px : 0;
+                    height: 2px;
+                    background: Theme.accent;
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+        }
+    }
+}
+
+export component BatchApplyBar inherits VerticalLayout {
+    spacing: 10px;
+    if BatchRename.applied-text != "": Rectangle {
+        border-radius: Theme.radius-small;
+        background: Theme.success-soft;
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Icon {
+                    icon: @image-url("../icons/check.svg");
+                    label: "完成";
+                    tint: Theme.success;
+                    size: 16px;
+                }
+                Text {
+                    text: BatchRename.applied-text;
+                    color: Theme.success;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                ActionButton {
+                    text: "存對照表…";
+                    clicked => { BatchRename.save-table(); }
+                }
+            }
+        }
+    }
+    // 側欄窄：原因在上一行，勾選與按鈕在下一行
+    if BatchRename.apply-reason != "": Text {
+        text: BatchRename.apply-reason;
+        color: Theme.secondary;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        if BatchRename.warnings.length > 0: CheckBox {
+            text: "允許同名";
+            checked <=> BatchRename.allow-duplicates;
+            horizontal-stretch: 1;
+            toggled => { BatchRename.changed(); }
+        }
+        ActionButton {
+            text: BatchRename.apply-label;
+            kind: ButtonStyle.primary;
+            enabled: BatchRename.apply-enabled;
+            clicked => { BatchRename.apply(); }
+        }
+    }
+}

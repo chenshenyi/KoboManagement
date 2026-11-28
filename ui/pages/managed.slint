@@ -1,0 +1,252 @@
+// 字型與螢幕保護：Kobo 上的自訂字型（fonts/）與螢幕保護程式圖片（.kobo/screensaver/）；取代 CLI 的 fonts、screensaver。
+// 螢幕保護程式圖片有縮圖，點一張在右邊大圖預覽與改檔名（同 CLI 的 screensaver rename）
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState, ManagedRow } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, ActionButton, ButtonStyle, TextField } from "../widgets.slint";
+import { UnavailableState } from "common.slint";
+
+component ManagedItem inherits Rectangle {
+    in property <ManagedRow> item;
+    // 螢幕保護程式圖片可以點選（右邊預覽）
+    in property <bool> selectable;
+    callback remove();
+    callback select();
+    min-height: 48px;
+    border-radius: Theme.radius-small;
+    border-width: item.selected ? 1px : 0px;
+    border-color: Theme.accent;
+    background: item.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+    touch := TouchArea {
+        mouse-cursor: root.selectable ? pointer : default;
+        clicked => {
+            if root.selectable {
+                root.select();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding: 6px;
+        padding-left: 10px;
+        spacing: 10px;
+        if item.has-thumbnail: Image {
+            width: 48px;
+            height: 64px;
+            source: item.thumbnail;
+            image-fit: contain;
+            accessible-role: image;
+            accessible-label: item.name;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.name;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 500;
+                overflow: elide;
+            }
+            Text {
+                text: item.detail;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+            if item.note != "": HorizontalLayout {
+                spacing: 4px;
+                Icon {
+                    icon: @image-url("../icons/info.svg");
+                    label: "提示";
+                    tint: Theme.accent;
+                    size: 13px;
+                }
+                Text {
+                    text: item.note;
+                    color: Theme.accent;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        ActionButton {
+            text: "移除";
+            kind: ButtonStyle.ghost;
+            enabled: !AppState.busy;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.remove(); }
+        }
+    }
+}
+
+component FolderCard inherits Card {
+    in property <string> title;
+    in property <string> description;
+    in property <string> summary;
+    in property <image> icon;
+    in property <[ManagedRow]> rows;
+    in property <[string]> notes;
+    in property <string> empty-text;
+    in property <int> folder;
+    in property <bool> selectable;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 8px;
+                background: Theme.accent-soft;
+                Icon {
+                    icon: root.icon;
+                    label: root.title;
+                    tint: Theme.accent;
+                    size: 17px;
+                }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                SectionTitle { text: root.summary == "" ? root.title : "\{root.title}（\{root.summary}）"; }
+                Caption { text: root.description; }
+            }
+            ActionButton {
+                text: "加入…";
+                kind: ButtonStyle.primary;
+                icon: @image-url("../icons/plus.svg");
+                has-icon: true;
+                enabled: !AppState.busy;
+                y: (parent.height - self.height) / 2;
+                clicked => { AppState.add-managed(root.folder); }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        if root.rows.length == 0: Text {
+            text: root.empty-text;
+            color: Theme.tertiary;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        for row in root.rows: ManagedItem {
+            item: row;
+            selectable: root.selectable;
+            remove => { AppState.remove-managed(root.folder, row.name); }
+            select => { AppState.select-screensaver(row.name); }
+        }
+        for note in root.notes: Text {
+            text: note;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// 右邊的預覽：大圖、尺寸與大小、改檔名（副檔名保留）
+component ScreensaverPanel inherits Card {
+    width: 320px;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 8px;
+            SectionTitle {
+                text: AppState.screensaver-selected;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            ActionButton {
+                text: "關閉";
+                kind: ButtonStyle.ghost;
+                clicked => { AppState.select-screensaver(AppState.screensaver-selected); }
+            }
+        }
+        Rectangle {
+            height: 400px;
+            border-radius: Theme.radius-small;
+            background: Theme.field;
+            if AppState.screensaver-has-preview: Image {
+                x: 8px;
+                y: 8px;
+                width: parent.width - 16px;
+                height: parent.height - 16px;
+                source: AppState.screensaver-preview;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: AppState.screensaver-selected;
+            }
+            if !AppState.screensaver-has-preview: Caption {
+                text: "這張圖片解不開，無法預覽。";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Caption { text: AppState.screensaver-preview-caption; }
+        Caption { text: "新檔名（副檔名保留；不能有 / \\ : * ? \" < > |，不能以句點或空白結尾）"; wrap: word-wrap; }
+        name := TextField {
+            text: AppState.screensaver-selected-stem;
+            placeholder: "新檔名";
+            accepted(text) => { AppState.rename-screensaver(text); }
+        }
+        ActionButton {
+            text: "改名…";
+            kind: ButtonStyle.primary;
+            enabled: !AppState.busy && name.text != AppState.screensaver-selected-stem;
+            clicked => { AppState.rename-screensaver(name.text); }
+        }
+        Caption {
+            text: "預覽與縮圖只在這台電腦上產生，不會寫到 Kobo。";
+            color: Theme.tertiary;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component ManagedPage inherits HorizontalLayout {
+    spacing: 0px;
+    ScrollView {
+        horizontal-stretch: 1;
+    VerticalLayout {
+        padding: Theme.page-padding;
+        spacing: 16px;
+        alignment: start;
+        if !AppState.connected: UnavailableState { }
+        if AppState.connected: FolderCard {
+            title: "字型";
+            description: "Kobo 的 fonts 資料夾裡自己加入的 .ttf、.otf。Kobo 內建的字型（fonts/kobo）不列出、也不能移除；退出 USB 後 Kobo 會重新掃描字型。";
+            summary: AppState.font-summary;
+            icon: @image-url("../icons/font.svg");
+            rows: AppState.font-rows;
+            notes: AppState.font-notes;
+            empty-text: "還沒有自己加入的字型。";
+            folder: 0;
+        }
+        if AppState.connected: FolderCard {
+            title: "螢幕保護程式圖片";
+            description: "Kobo 休眠時顯示的圖片（.png、.jpg），原樣複製、不轉檔。點一張在右邊預覽、改檔名。";
+            summary: AppState.screensaver-summary;
+            icon: @image-url("../icons/file.svg");
+            rows: AppState.screensaver-rows;
+            notes: AppState.screensaver-notes;
+            empty-text: "還沒有螢幕保護程式圖片。";
+            folder: 1;
+            selectable: true;
+        }
+    }
+    }
+    if AppState.connected && AppState.screensaver-selected != "": VerticalLayout {
+        padding: Theme.page-padding;
+        padding-left: 0px;
+        alignment: start;
+        ScreensaverPanel { }
+    }
+}

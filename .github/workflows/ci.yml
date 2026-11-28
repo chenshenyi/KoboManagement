@@ -1,0 +1,43 @@
+# 每個 PR 與推到 master 時，在 macOS 上跑跟本機 commit 前一樣的檢查（mise run check）與黑箱驗證（mise run blackbox）。
+# 工具一律由 mise 依 .config/mise/config.toml 安裝；只略過打包 .app 用的 cargo-bundle、resvg（CI 不打包）。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # CI 不打包 .app，不裝打包用的工具
+  MISE_DISABLE_TOOLS: "cargo:cargo-bundle,aqua:linebender/resvg"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # mise run secrets（betterleaks git）掃描所有 commit，要完整歷史
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v2
+        with:
+          install: true
+          cache: true
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: mise run check
+        run: mise run check
+
+      - name: mise run blackbox
+        run: mise run blackbox

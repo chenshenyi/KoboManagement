@@ -1,0 +1,239 @@
+// 「書櫃」分頁（單本、多本共用）與多本的「批次改標題」分頁
+
+import { Theme } from "../../theme.slint";
+import { AppState, SidebarShelf, ShelfAdminItem } from "../../state.slint";
+import { Icon, SectionTitle, Caption, ActionButton, ButtonStyle, TextField } from "../../widgets.slint";
+import { BatchRename, BatchInputs, BatchOrderList, BatchApplyBar } from "../../components/batch_rename.slint";
+import { ChangePreview } from "../../components/change_preview.slint";
+import { DirtyDot, SectionHeader } from "parts.slint";
+
+// 多選的「批次改標題」：有自己的「套用」，不併進底部的一次儲存
+export component BatchRenameTab inherits VerticalLayout {
+    alignment: start;
+    spacing: 14px;
+    Caption { text: "只改 Kobo 書庫顯示的標題，不改檔名；整批一次寫入（有任何問題就一本都不寫），寫入前先備份。"; }
+    BatchInputs { }
+    // 只有側欄整體捲動：順序清單與預覽全部列出，不各自捲動
+    BatchOrderList { }
+    SectionTitle { text: "預覽"; }
+    ChangePreview {
+        scrolls: false;
+        rows: BatchRename.preview-rows;
+        problems: BatchRename.problems;
+        warnings: BatchRename.warnings;
+        summary: BatchRename.summary;
+        empty-text: BatchRename.problems.length > 0 ? "處理上面的問題後顯示預覽" : "還沒有選書";
+    }
+    BatchApplyBar { }
+}
+
+// 一個書櫃 tag：實心＝已選的書全部在裡面；半實心＋「n/總數」＝部分在；外框＝都不在。
+// 點 tag＝全部加入、× ＝全部移出（至少一本在裡面才有 ×）；都只改草稿，未儲存的改動在 tag 上標「加入中／移出中」，
+// 對「加入中」再點 tag、對「移出中」再按 × 就取消，回到 Kobo 上的樣子
+component ShelfTag inherits Rectangle {
+    in property <SidebarShelf> item;
+    private property <color> ink: item.all ? Theme.on-accent : item.partial ? Theme.accent : Theme.secondary;
+    height: 28px;
+    border-radius: 14px;
+    background: item.all ? Theme.accent : item.partial ? Theme.accent-soft
+        : body.has-hover ? Theme.card-hover : Theme.card;
+    border-width: 1px;
+    border-color: item.all || item.partial ? Theme.accent : Theme.border;
+    accessible-role: button;
+    accessible-label: item.partial ? "\{item.name}（\{item.count} 本）" : item.name;
+    accessible-checkable: true;
+    accessible-checked: item.all;
+    accessible-description: item.pending;
+    accessible-action-default => { AppState.sidebar-shelf(0, item.name); }
+    body := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AppState.sidebar-shelf(0, item.name); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: item.all || item.partial || item.removing ? 4px : 10px;
+        spacing: 4px;
+        if item.pending != "": DirtyDot { y: (parent.height - self.height) / 2; }
+        Text {
+            text: item.name;
+            color: root.ink;
+            font-size: Theme.font-small;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        if item.count != "": Text {
+            text: item.count;
+            color: root.ink;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        if item.pending != "": Text {
+            text: item.pending;
+            color: item.all ? Theme.on-accent : Theme.warning;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        if item.all || item.partial || item.removing: Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            background: remove.has-hover ? (item.all ? Theme.on-accent.with-alpha(0.25) : Theme.border) : transparent;
+            accessible-role: button;
+            accessible-label: item.removing ? "取消從「\{item.name}」移出" : "從「\{item.name}」移出";
+            accessible-action-default => { AppState.sidebar-shelf(1, item.name); }
+            Icon {
+                icon: @image-url("../../icons/close.svg");
+                tint: root.ink;
+                size: 10px;
+            }
+            remove := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { AppState.sidebar-shelf(1, item.name); }
+            }
+        }
+    }
+}
+
+// 「管理書櫃」的一列：名稱、本數、「改名」（就地改成輸入框）、「刪除…」
+component ShelfAdminRow inherits HorizontalLayout {
+    in property <ShelfAdminItem> item;
+    // 正在改名的書櫃（整個清單同時只有一個）
+    in-out property <string> renaming;
+    spacing: 6px;
+    if root.renaming != item.name: HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: item.name;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: "\{item.books} 本";
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        ActionButton {
+            text: "改名";
+            kind: ButtonStyle.ghost;
+            clicked => { root.renaming = item.name; }
+        }
+        ActionButton {
+            text: "刪除…";
+            kind: ButtonStyle.ghost;
+            clicked => { AppState.shelf-delete(item.name); }
+        }
+    }
+    if root.renaming == item.name: HorizontalLayout {
+        spacing: 6px;
+        new-name := TextField {
+            text: item.name;
+            horizontal-stretch: 1;
+            accepted(text) => {
+                root.renaming = "";
+                AppState.shelf-rename(item.name, text);
+            }
+        }
+        ActionButton {
+            text: "確定…";
+            clicked => {
+                root.renaming = "";
+                AppState.shelf-rename(item.name, new-name.text);
+            }
+        }
+        ActionButton {
+            text: "取消";
+            kind: ButtonStyle.ghost;
+            clicked => { root.renaming = ""; }
+        }
+    }
+}
+
+// 管理書櫃（沒選書的書庫摘要與書櫃分頁共用）：新增、改名、刪除各自確認、各自寫入（一個交易一份備份），
+// 不併進底部的「儲存」；有未儲存的修改時先問要不要儲存
+export component ShelfAdmin inherits VerticalLayout {
+    private property <string> renaming;
+    spacing: 8px;
+    header := SectionHeader { title: "管理書櫃"; }
+    if header.expanded: VerticalLayout {
+        spacing: 6px;
+        Caption { text: "改名、刪除只動書櫃，書本身不動；刪除跟 Kobo 一樣標記刪除，同步時雲端的書櫃也會移除。"; }
+        if AppState.admin-shelves.length == 0: Caption { text: "還沒有任何書櫃"; }
+        for shelf in AppState.admin-shelves: ShelfAdminRow {
+            item: shelf;
+            renaming <=> root.renaming;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            created := TextField {
+                placeholder: "新書櫃名稱";
+                horizontal-stretch: 1;
+                accepted(text) => {
+                    AppState.shelf-create(text);
+                    self.text = "";
+                }
+            }
+            ActionButton {
+                text: "新增…";
+                enabled: created.text != "";
+                clicked => {
+                    AppState.shelf-create(created.text);
+                    created.text = "";
+                }
+            }
+        }
+    }
+}
+
+export component ShelvesTab inherits VerticalLayout {
+    alignment: start;
+    // 表格雙擊：新增書櫃的輸入框取得焦點
+    private property <int> focus-serial: AppState.sidebar-focus-serial;
+    changed focus-serial => { new-shelf.focus(); }
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 6px;
+        SectionTitle {
+            text: "書櫃";
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        // 多選才有：移出所有書櫃
+        if AppState.sidebar-mode == 2: ActionButton {
+            text: "清空";
+            kind: ButtonStyle.ghost;
+            clicked => { AppState.sidebar-shelf(2, ""); }
+        }
+    }
+    Caption {
+        text: AppState.sidebar-any-partial
+            ? "點書櫃＝已選的書全部加入，按 ×＝全部移出，再做一次就取消。半實心＝只有部分已選的書在裡面，不動就不會改。"
+            : "點書櫃＝已選的書全部加入，按 ×＝全部移出，再做一次就取消。";
+    }
+    if AppState.sidebar-shelves.length == 0: Caption { text: "還沒有任何書櫃"; }
+    if AppState.sidebar-shelves.length > 0: FlexboxLayout {
+        spacing: 6px;
+        for shelf in AppState.sidebar-shelves: ShelfTag { item: shelf; }
+    }
+    // 新書櫃：Enter 後成為新的 tag，已選的書全部加入（儲存時才建立）；名稱不能用或跟既有書櫃很像時留著字、底下說明
+    new-shelf := TextField {
+        placeholder: "新增書櫃：輸入名稱後按 Enter";
+        edited => { AppState.sidebar-new-shelf-edited(); }
+        accepted(name) => {
+            if AppState.sidebar-new-shelf(name) {
+                self.text = "";
+            }
+        }
+    }
+    if AppState.sidebar-new-shelf-hint != "": Text {
+        text: AppState.sidebar-new-shelf-hint;
+        color: Theme.warning;
+        font-size: Theme.font-small;
+        wrap: word-wrap;
+    }
+    ShelfAdmin { }
+}

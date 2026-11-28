@@ -1,0 +1,279 @@
+// 書庫頁的右側欄：沒選書時是書庫摘要；選一本或多本時上面是分頁（內容在 sidebar/）、底部固定「放棄」「儲存」。
+// 改動先留在 Rust 的草稿裡（分頁標題的圓點），按「儲存」預覽後一次寫入
+
+import { ScrollView } from "std-widgets.slint";
+import { BatchRename } from "../components/batch_rename.slint";
+import { Theme } from "../theme.slint";
+import { AppState, SidebarMeta, SidebarTabItem } from "../state.slint";
+import { Icon, SectionTitle, Caption, ActionButton, ButtonStyle } from "../widgets.slint";
+import { DirtyDot } from "sidebar/parts.slint";
+import { InfoTab } from "sidebar/info.slint";
+import { ReadingTab, NotesTab, FileTab } from "sidebar/single-tabs.slint";
+import { BatchEditTab } from "sidebar/batch-edit.slint";
+import { ShelvesTab, BatchRenameTab, ShelfAdmin } from "sidebar/shelves.slint";
+
+component SidebarTab inherits Rectangle {
+    in property <SidebarTabItem> item;
+    private property <bool> active: AppState.sidebar-tab == item.key;
+    accessible-role: tab;
+    accessible-label: item.dirty ? "\{item.label}（未儲存）" : item.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: active;
+    accessible-action-default => { AppState.sidebar-select-tab(item.key); }
+    height: 34px;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AppState.sidebar-select-tab(item.key); }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+        Text {
+            text: item.label;
+            color: active ? Theme.accent : touch.has-hover ? Theme.text : Theme.secondary;
+            font-size: Theme.font-body;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+        if item.dirty: DirtyDot { y: (parent.height - self.height) / 2; }
+    }
+    Rectangle {
+        y: parent.height - self.height;
+        height: 2px;
+        background: active ? Theme.accent : transparent;
+    }
+}
+
+component Summary inherits VerticalLayout {
+    padding: 16px;
+    spacing: 14px;
+    SectionTitle { text: "書庫"; }
+    for figure in AppState.sidebar-summary: HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: figure.value;
+            color: Theme.text;
+            font-size: 17px;
+            font-weight: 700;
+            width: 44px;
+            horizontal-alignment: right;
+        }
+        Text {
+            text: figure.label;
+            color: Theme.secondary;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    // 沒接上或要先處理時，左邊的書單已經寫了原因
+    if AppState.connected: Caption {
+        text: "點一本書在這裡編輯，左邊的勾選框可以選多本（換篩選也會保留），雙擊跳到欄位。改的是 Kobo 書庫裡的書籍資料、閱讀狀態與書櫃，不改檔名、不搬檔案；按「儲存」預覽後才寫入。";
+    }
+    if AppState.connected: Caption {
+        text: AppState.library-sort-hint;
+        color: Theme.tertiary;
+    }
+    if AppState.connected: ShelfAdmin { }
+    Rectangle { vertical-stretch: 1; }
+}
+
+// 頁面右邊從頂端到底部的面板，左緣一條分隔線（同左側欄）
+export component LibrarySidebar inherits Rectangle {
+    width: 300px;
+    vertical-stretch: 1;
+    background: Theme.card;
+    accessible-role: groupbox;
+    accessible-label: "書庫側欄";
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.border;
+    }
+    if AppState.sidebar-mode == 0: Summary { }
+    if AppState.sidebar-mode > 0: VerticalLayout {
+        VerticalLayout {
+            padding: 16px;
+            padding-bottom: 8px;
+            spacing: 3px;
+            Text {
+                // 多本：「已選 N 本，其中 M 本不在目前的清單裡」
+                text: AppState.sidebar-mode == 1 ? AppState.sidebar-book-title : AppState.library-selection-text;
+                color: Theme.text;
+                font-size: Theme.font-heading;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if AppState.sidebar-mode == 2: HorizontalLayout {
+                alignment: start;
+                ActionButton {
+                    text: "只看已選";
+                    kind: ButtonStyle.ghost;
+                    enabled: AppState.library-view != "selected";
+                    clicked => { AppState.library-set-view("selected"); }
+                }
+            }
+        }
+        // 只選一本而它被篩掉：看不見的書不能改，不顯示編輯欄位，只說明並提供清除篩選
+        if AppState.sidebar-target-hidden: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            padding: 16px;
+            padding-top: 4px;
+            spacing: 10px;
+            Rectangle {
+                border-radius: Theme.radius-small;
+                background: Theme.warning-soft;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Icon {
+                            icon: @image-url("../icons/alert.svg");
+                            label: "注意";
+                            tint: Theme.warning;
+                            size: 16px;
+                        }
+                        Text {
+                            text: "這本不在目前的清單裡";
+                            color: Theme.warning;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Text {
+                        text: "被篩選、搜尋或欄位篩選藏起來了。看不見的書不能在這裡修改；清除篩選、讓它回到清單後再編輯。選取會保留。";
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        ActionButton {
+                            text: "清除篩選";
+                            kind: ButtonStyle.primary;
+                            clicked => { AppState.library-clear-filters(); }
+                        }
+                    }
+                }
+            }
+        }
+        if !AppState.sidebar-target-hidden: HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            for tab in AppState.sidebar-tabs: SidebarTab {
+                item: tab;
+                horizontal-stretch: 1;
+            }
+        }
+        if !AppState.sidebar-target-hidden: Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        if !AppState.sidebar-target-hidden: Rectangle {
+            vertical-stretch: 1;
+            scroll := ScrollView {
+                width: parent.width;
+                height: parent.height;
+                // 寬度固定成看得到的寬度：書櫃快選（FlexboxLayout）的高度依寬度換行計算
+                VerticalLayout {
+                    width: scroll.visible-width;
+                    padding: 16px;
+                    if AppState.sidebar-tab == "info": InfoTab { }
+                    if AppState.sidebar-tab == "shelves": ShelvesTab { }
+                    if AppState.sidebar-tab == "reading": ReadingTab { }
+                    if AppState.sidebar-tab == "notes": NotesTab { }
+                    if AppState.sidebar-tab == "file": FileTab { }
+                    if AppState.sidebar-tab == "batch-edit": BatchEditTab { }
+                    if AppState.sidebar-tab == "batch-rename": BatchRenameTab { }
+                }
+            }
+            // 批次改標題拖曳排序時，拖到上下邊緣就慢慢捲動（Slint 不會自己捲）；放在邊緣不算放下。
+            // 往下捲的下限是「內容底部貼齊可見範圍」，內容比可見範圍短時也不能變正值（會把內容往下推）
+            if BatchRename.drag-from >= 0: Rectangle {
+                y: 0;
+                height: 28px;
+                top-edge := DropArea {
+                    can-drop(event) => { return DragAction.move; }
+                    dropped(event) => { return DragAction.none; }
+                }
+                Timer {
+                    interval: 30ms;
+                    running: top-edge.has-drag;
+                    triggered => { scroll.content-y = min(0px, scroll.content-y + 8px); }
+                }
+            }
+            if BatchRename.drag-from >= 0: Rectangle {
+                y: parent.height - 28px;
+                height: 28px;
+                bottom-edge := DropArea {
+                    can-drop(event) => { return DragAction.move; }
+                    dropped(event) => { return DragAction.none; }
+                }
+                Timer {
+                    interval: 30ms;
+                    running: bottom-edge.has-drag;
+                    triggered => {
+                        scroll.content-y = min(0px, max(scroll.visible-height - scroll.content-height, scroll.content-y - 8px));
+                    }
+                }
+            }
+        }
+        // 一次儲存所有分頁的改動；批次改標題分頁有自己的「套用」，這裡不放，免得兩個按鈕搞混
+        if AppState.sidebar-tab != "batch-rename" && !AppState.sidebar-target-hidden: Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        // 草稿有問題時（格式不對、標題清空…）先列出來，儲存時也會擋下
+        if AppState.sidebar-tab != "batch-rename" && !AppState.sidebar-target-hidden && SidebarMeta.problems.length > 0: VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 10px;
+            spacing: 4px;
+            for problem in SidebarMeta.problems: HorizontalLayout {
+                spacing: 6px;
+                Icon {
+                    icon: @image-url("../icons/alert.svg");
+                    label: "問題";
+                    tint: Theme.danger;
+                    size: 13px;
+                    y: 1px;
+                }
+                Text {
+                    text: problem;
+                    color: Theme.danger;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        if AppState.sidebar-tab != "batch-rename" && !AppState.sidebar-target-hidden: HorizontalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text {
+                text: AppState.sidebar-dirty ? "有未儲存的修改" : "沒有修改";
+                color: AppState.sidebar-dirty ? Theme.warning : Theme.tertiary;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            ActionButton {
+                text: "放棄";
+                kind: ButtonStyle.ghost;
+                enabled: AppState.sidebar-dirty;
+                clicked => { AppState.sidebar-discard(); }
+            }
+            ActionButton {
+                text: "儲存";
+                kind: ButtonStyle.primary;
+                enabled: AppState.sidebar-dirty;
+                clicked => { AppState.sidebar-save(); }
+            }
+        }
+    }
+}

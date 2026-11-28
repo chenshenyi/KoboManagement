@@ -1,0 +1,129 @@
+// 單本的「閱讀」「筆記」「檔案」分頁
+
+import { Theme } from "../../theme.slint";
+import { SidebarMeta } from "../../state.slint";
+import { Caption, ActionButton, ButtonStyle } from "../../widgets.slint";
+import { SectionHeader, ReadOnlyRow, ReadOnlyRows, Notice } from "parts.slint";
+import { CoverSection, SidebarCover } from "cover.slint";
+import { Notes, NoteCard, MarkupCard } from "../notes-cards.slint";
+
+// 〔狀態〕已讀／未讀兩個動作（放進草稿，按「儲存」才寫入）；〔統計〕唯讀
+export component ReadingTab inherits VerticalLayout {
+    alignment: start;
+    spacing: 10px;
+    state := SectionHeader {
+        title: "狀態";
+        dirty: SidebarMeta.read-actions[0].chosen || SidebarMeta.read-actions[1].chosen;
+    }
+    if state.expanded: VerticalLayout {
+        spacing: 8px;
+        ReadOnlyRow {
+            label: "目前";
+            value: SidebarMeta.status;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            for action[index] in SidebarMeta.read-actions: ActionButton {
+                text: action.chosen ? "取消「\{action.label}」" : action.label;
+                kind: action.chosen ? ButtonStyle.primary : ButtonStyle.normal;
+                enabled: action.enabled || action.chosen;
+                horizontal-stretch: 1;
+                clicked => { SidebarMeta.read-action(index); }
+            }
+        }
+        if SidebarMeta.read-hint != "": Caption {
+            text: SidebarMeta.read-hint;
+            color: SidebarMeta.read-actions[0].chosen || SidebarMeta.read-actions[1].chosen ? Theme.accent : Theme.secondary;
+        }
+        Caption {
+            text: "標為未讀會把進度歸零、清掉最後閱讀與閱讀位置；標為已讀保留進度。不提供任意改進度。";
+        }
+        Notice {
+            text: "照 Kobo Utilities 改的欄位組；Kobo 連網同步時可能改回伺服器上的閱讀狀態。";
+        }
+    }
+    stats := SectionHeader { title: "統計"; }
+    if stats.expanded: ReadOnlyRows { rows: SidebarMeta.reading-stats; }
+}
+
+// 這本書的折角、畫線、筆記（資料同「筆記」頁，只讀），可匯出 Markdown／CSV／Anki；有手寫頁時列出預覽，可匯出 PNG、合成 PDF
+export component NotesTab inherits VerticalLayout {
+    alignment: start;
+    spacing: 10px;
+    list := SectionHeader { title: "筆記"; }
+    if list.expanded: VerticalLayout {
+        spacing: 8px;
+        Caption { text: Notes.book-summary; }
+        for row in Notes.book-notes: NoteCard {
+            item: row;
+            show-book: false;
+            in-sidebar: true;
+        }
+        if Notes.book-notes.length > 0: HorizontalLayout {
+            spacing: 6px;
+            ActionButton {
+                text: Notes.book-all-checked ? "取消全選" : "全選";
+                kind: ButtonStyle.ghost;
+                clicked => { Notes.toggle-all(true); }
+            }
+            ActionButton {
+                text: "刪除勾選的 \{Notes.book-checked-count} 則…";
+                kind: ButtonStyle.danger;
+                horizontal-stretch: 1;
+                enabled: Notes.book-checked-count > 0;
+                clicked => { Notes.delete-checked(true); }
+            }
+        }
+    }
+    if Notes.book-markups.length > 0: VerticalLayout {
+        spacing: 8px;
+        markups := SectionHeader { title: "手寫（\{Notes.book-markups.length} 頁）"; }
+        if markups.expanded: VerticalLayout {
+            spacing: 8px;
+            for row in Notes.book-markups: MarkupCard {
+                item: row;
+                show-book: false;
+                preview-height: 220px;
+            }
+            ActionButton {
+                text: "這本書的手寫合成 PDF…";
+                clicked => { Notes.export-book-markups-pdf(); }
+            }
+            Notice {
+                text: "手寫頁依研究與合成樣本；只讀不寫 Kobo。";
+            }
+        }
+    }
+    export := SectionHeader { title: "匯出"; }
+    if export.expanded && Notes.book-notes.length > 0: HorizontalLayout {
+        spacing: 6px;
+        for format[index] in Notes.formats: ActionButton {
+            text: format;
+            horizontal-stretch: 1;
+            clicked => { Notes.export-book(index); }
+        }
+    }
+    if export.expanded: Caption {
+        text: Notes.book-notes.length > 0
+            ? "存在電腦上（不能存到 Kobo）；Anki 檔只收有原文的畫線與筆記。全部書的筆記與生字本在左邊的「筆記」頁。"
+            : "沒有可以匯出的書籤或標註。全部書的筆記與生字本在左邊的「筆記」頁。";
+    }
+    Notice {
+        text: "畫線與筆記的欄位依研究與合成資料（真機上目前只有折角）。";
+    }
+}
+
+// 〔檔案〕路徑、格式、大小、建立日期；〔來源〕側載／Google Drive／書城、是否已下載（唯讀）；〔書封〕換封面（cover.slint）
+export component FileTab inherits VerticalLayout {
+    alignment: start;
+    spacing: 10px;
+    file := SectionHeader { title: "檔案"; }
+    if file.expanded: ReadOnlyRows { rows: SidebarMeta.file-rows; }
+    source := SectionHeader { title: "來源"; }
+    if source.expanded: ReadOnlyRows { rows: SidebarMeta.source-rows; }
+    Caption {
+        text: "這些是 Kobo 記錄的資料，不能在這裡修改。";
+        color: Theme.tertiary;
+    }
+    if SidebarCover.visible: CoverSection { }
+}

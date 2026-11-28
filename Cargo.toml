@@ -1,0 +1,168 @@
+[package]
+name = "kobo"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "管理 Kobo 電子書閱讀器（USB 掛載時使用）"
+publish = false
+
+[dependencies]
+# 命令列解析
+clap = { version = "4.6.9", features = ["derive"] }
+# 讀寫 KoboReader.sqlite（bundled：不依賴系統的 libsqlite3）
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+# txt 的 GB18030／Big5 解碼
+encoding_rs = "0.8.44"
+# 新書櫃的 Id
+uuid = { version = "1.29.3", features = ["v4"] }
+# 備份檔名（當地時間）與 Kobo 時間戳記（UTC）
+jiff = "1.0.2"
+# 讀資料庫的暫存複本、txt 轉檔的工作目錄
+tempfile = "3.27.0"
+# 找 PATH 上的 opencc、kaf-cli、kepubify
+which = "8.0.6"
+# 磁碟容量（statvfs）
+nix = { version = "0.32.0", features = ["fs"] }
+# 寫入前後比對裝置上資料庫的雜湊（device/database）
+sha2 = "0.11.1"
+# 狀態欄以顯示寬度（全形字算 2）補齊
+unicode-width = "0.2.3"
+# 視窗。slint、slint-build、i-slint-backend-testing、i-slint-core 四個固定同一版、一起升級：
+# 測試後端與 slint 都要求 i-slint-core 剛好同一版（=），版本不一致時 cargo 解不出相依
+# unstable-winit-030：從 Finder 拖檔進視窗（winit 的 DroppedFile，Slint 沒有公開的 API；只在 gui/finder_drop.rs 用）。
+# 升級風險：這個 feature 不保證穩定，Slint 小版本也可能改名或拿掉；編不過時改 gui/finder_drop.rs，修不動就整段拿掉，「加入…」按鈕不受影響
+slint = { version = "=1.19.0", features = ["unstable-winit-030"] }
+# 檢查模式（gui/inspect）找出點到的元件（ElementHandle 讀元素樹與除錯資訊）；版面測試也用它
+i-slint-backend-testing = "=1.19.0"
+# 檢查模式進出時關掉彈出層、記住與還回焦點（WindowInner；Slint 沒有公開的 API）
+i-slint-core = "=1.19.0"
+# 升級風險：i-slint-* 是 Slint 的內部套件，不保證 API 穩定，小版本也可能改名或拿掉（ElementHandle 的查詢、
+# WindowInner 的 close_all_popups／focus_item／set_focus_item）。升級 slint 時四個一起改版本，
+# 編不過或 gui::inspect 的測試失敗就先修檢查模式；修不動時檢查模式可以整個拿掉，不影響其他功能
+# 本機 UI 設定檔（~/Library/Application Support/KoboManagement/ui.json）
+serde_json = "1.0.154"
+# 視窗裡的「加入檔案…」（macOS 原生檔案對話框）
+rfd = "0.18.0"
+# 讀字型的家族名稱、粗細與斜體（fonts/）
+skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
+# 讀螢幕保護程式圖片的尺寸（只讀檔頭，不解碼）
+imagesize = "0.15.0"
+# 本機 UI 設定檔各區段的型別（gui/settings、ui.json）
+serde = { version = "1.0.229", features = ["derive"] }
+# 換書封：解碼使用者選的圖片、縮放、編碼成 Kobo 封面快取的 JPEG（slint 已經依賴同一版）
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+# 改寫 epub 封面：解壓 epub 裡的 OPF、container.xml（deflate；png 已經依賴）
+miniz_oxide = "0.9.1"
+# 改寫 epub 封面：zip 項目的 CRC-32（png 已經依賴）
+crc32fast = "1.5.5"
+# 中文依 zh-TW 慣例（筆畫）排序：ICU4X 的排序規則（純 Rust、資料編進執行檔；slint／idna 已經依賴同一版的 icu_*）
+icu_collator = "2.4.0"
+# 上面排序規則的語系（zh-TW）
+icu_locale_core = "2.4.0"
+# 改寫 epub 封面：解析 container.xml 與 OPF（slint 的 SVG 已經依賴）
+roxmltree = "0.21.2"
+# 手寫註解：把 .kobo/markups 的筆跡 SVG 疊到頁面 JPEG 上（slint 已經依賴同一版，不帶 default features 不多拉套件）
+resvg = { version = "0.49.0", default-features = false }
+
+# cargo bundle（mise run package）：打包成 macOS .app；圖示由 packaging/package.sh 從 packaging/icon.svg 產生
+[package.metadata.bundle]
+name = "Kobo 管理"
+identifier = "io.github.kobo-management"
+icon = ["target/icon/AppIcon.icns"]
+category = "public.app-category.utilities"
+short_description = "管理 Kobo 電子書閱讀器"
+
+[package.metadata.bundle.osx]
+minimum_system_version = "13.0"
+
+[features]
+# 測試用的故障注入（KOBO_FAULT=fault:<注入點>）；debug 建置一律開啟，release 只有明確帶這個 feature 才編進去
+fault-injection = []
+
+[build-dependencies]
+# 跟 slint 同一版（見上面 slint 的說明）
+slint-build = "=1.19.0"
+
+# 只能更嚴，不能放寬（.claude/rules/code/lints.md）；例外用最小範圍的 #[expect(lint, reason = "...")]
+[lints.rust]
+# deny 而不是 forbid：Slint 產生的程式碼（src/gui/ui.rs 的 include_modules!）需要 unsafe，只在那裡 expect
+unsafe_code = "deny"
+missing_debug_implementations = "deny"
+# 沒有 unreachable_pub：這是單一 binary crate，模組都是私有的，跟 clippy::redundant_pub_crate 互相矛盾
+unused_qualifications = "deny"
+unused_lifetimes = "deny"
+single_use_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+let_underscore_drop = "deny"
+redundant_lifetimes = "deny"
+unused = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+future_incompatible = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+# 會 panic 的寫法
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+exit = "deny"
+# 不准繞過：例外只能用 #[expect] 並寫理由
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# 模組一律 foo/mod.rs，不要 foo.rs 加 foo/
+self_named_module_files = "deny"
+# 程式碼衛生
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+use_debug = "deny"
+as_conversions = "deny"
+shadow_unrelated = "deny"
+clone_on_ref_ptr = "deny"
+rc_buffer = "deny"
+mem_forget = "deny"
+str_to_string = "deny"
+string_add = "deny"
+format_push_string = "deny"
+lossy_float_literal = "deny"
+float_cmp_const = "deny"
+integer_division = "deny"
+empty_structs_with_brackets = "deny"
+if_then_some_else_none = "deny"
+let_underscore_must_use = "deny"
+let_underscore_untyped = "deny"
+map_err_ignore = "deny"
+multiple_inherent_impl = "deny"
+redundant_type_annotations = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+same_name_method = "deny"
+tests_outside_test_module = "deny"
+try_err = "deny"
+unneeded_field_pattern = "deny"
+verbose_file_reads = "deny"
+wildcard_enum_match_arm = "deny"
+absolute_paths = "deny"
+renamed_function_params = "deny"
+infinite_loop = "deny"
+deref_by_slicing = "deny"
+create_dir = "deny"
+filetype_is_file = "deny"
+mixed_read_write_in_expression = "deny"
+unused_result_ok = "deny"
+cfg_not_test = "deny"
+
+[profile.release]
+# 減少 release 版的連結時間；這個工具不追求極致效能
+codegen-units = 16

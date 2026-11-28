@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全性問題（私下回報）
+    url: https://github.com/chenshenyi/KoboManagement/security/advisories/new
+    about: 可能損壞 Kobo 資料或洩漏個人資料的問題，請不要開公開的 issue。

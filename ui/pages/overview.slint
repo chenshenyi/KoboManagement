@@ -1,0 +1,266 @@
+// 總覽：裝置（機型、韌體、容量、同步…）、書庫數字、跟上次接上的差異（裝置快照）、還沒匯入／還沒下載的檔案、可清除的殘留（取代 CLI 的 report、books、diff）
+
+import { ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState, Pages, FigureItem, JunkRow } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, ActionButton, ButtonStyle, EmptyState } from "../widgets.slint";
+
+component StatTile inherits Rectangle {
+    in property <FigureItem> stat;
+    in property <color> tint: Theme.text;
+    border-radius: Theme.radius-small;
+    background: Theme.field;
+    min-width: 96px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        Text {
+            text: stat.value;
+            color: root.tint;
+            font-size: 22px;
+            font-weight: 700;
+        }
+        Text {
+            text: stat.label;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+        }
+    }
+}
+
+component StatCard inherits Card {
+    in property <string> title;
+    in property <[FigureItem]> stats;
+    in property <[color]> tints;
+    // 標題右邊的按鈕；空字串不顯示
+    in property <string> action-text;
+    callback action();
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            SectionTitle {
+                text: root.title;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if root.action-text != "": ActionButton {
+                text: root.action-text;
+                kind: ButtonStyle.ghost;
+                clicked => { root.action(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            for stat[index] in root.stats: StatTile {
+                stat: stat;
+                tint: index < root.tints.length ? root.tints[index] : Theme.text;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+// 檔案清單卡片：沒有項目時只顯示一行說明
+component PathListCard inherits Card {
+    in property <string> title;
+    in property <string> hint;
+    in property <string> empty-text;
+    in property <[string]> paths;
+    in property <image> icon;
+    // 清單是明細（含小標題）而不是一行一項時不在標題上寫數量
+    in property <bool> show-count: true;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Icon {
+                icon: root.icon;
+                label: root.title;
+                tint: root.paths.length > 0 ? Theme.accent : Theme.tertiary;
+                size: 17px;
+            }
+            SectionTitle {
+                text: root.show-count && root.paths.length > 0 ? "\{root.title}（\{root.paths.length}）" : root.title;
+                horizontal-stretch: 1;
+            }
+        }
+        Caption { text: root.paths.length > 0 ? root.hint : root.empty-text; }
+        for path in root.paths: Text {
+            text: path;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            overflow: elide;
+        }
+    }
+}
+
+export component OverviewPage inherits ScrollView {
+    VerticalLayout {
+        padding: Theme.page-padding;
+        spacing: 16px;
+        alignment: start;
+        if !AppState.connected && AppState.blocked: Card {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Icon {
+                        icon: @image-url("../icons/alert.svg");
+                        label: "注意";
+                        tint: Theme.warning;
+                        size: 22px;
+                    }
+                    Text {
+                        text: "需要先處理";
+                        color: Theme.text;
+                        font-size: Theme.font-heading;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                // 唯讀但可選取，指令可以直接複製
+                TextInput {
+                    text: AppState.status;
+                    read-only: true;
+                    wrap: word-wrap;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    selection-background-color: Theme.accent;
+                }
+                Caption { text: "照上面的步驟處理後，按左下角的「重新讀取」。"; }
+            }
+        }
+        if !AppState.connected && !AppState.blocked: Card {
+            EmptyState {
+                icon: @image-url("../icons/device.svg");
+                title: "Kobo 沒有連線";
+                message: AppState.status;
+                Caption {
+                    text: "用 USB 接上後按左下角的「重新讀取」。";
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        if AppState.connected: Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+                SectionTitle { text: "裝置"; }
+                for row in AppState.device-rows: HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: row.label;
+                        color: Theme.secondary;
+                        font-size: Theme.font-body;
+                        width: 88px;
+                    }
+                    Text {
+                        text: row.value;
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+        Card {
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    SectionTitle { text: "備份"; }
+                    Caption {
+                        text: "寫入前的備份（資料庫、設定檔、原封面、原書檔）在 \{AppState.backups-path}；只在這台電腦上。";
+                        wrap: word-wrap;
+                    }
+                }
+                ActionButton {
+                    text: "在 Finder 顯示備份資料夾";
+                    kind: ButtonStyle.ghost;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { AppState.open-backups(); }
+                }
+            }
+        }
+        if AppState.connected: StatCard {
+            title: "書庫";
+            stats: AppState.library-stats;
+        }
+        if AppState.connected: PathListCard {
+            title: "跟上次接上比較";
+            hint: AppState.changes-summary;
+            empty-text: AppState.changes-summary;
+            paths: AppState.changes;
+            show-count: false;
+            icon: @image-url("../icons/refresh.svg");
+        }
+        if AppState.connected: PathListCard {
+            title: "還沒被 Kobo 匯入的檔案";
+            hint: "退出 USB 後 Kobo 會自動匯入；匯入後到「整理」把書歸入書櫃。";
+            empty-text: "沒有，裝置上的書都已經匯入了。";
+            paths: AppState.unindexed;
+            icon: @image-url("../icons/import.svg");
+        }
+        if AppState.connected: PathListCard {
+            title: "Google Drive 上還沒下載的檔案";
+            hint: "在 Kobo 的 Google Drive 裡點選才會下載。";
+            empty-text: "沒有，Drive 清單裡的檔案都已下載。";
+            paths: AppState.drive-pending;
+            icon: @image-url("../icons/book.svg");
+        }
+        if AppState.connected: Card {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    SectionTitle {
+                        text: "可清除的殘留（\{AppState.junk-total}）";
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        text: "前往整理";
+                        kind: ButtonStyle.ghost;
+                        clicked => { AppState.go-to-page(Pages.tidy); }
+                    }
+                }
+                if AppState.junk-rows.length == 0: Caption { text: "沒有 macOS 留下的殘留檔。"; }
+                for row in AppState.junk-rows: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: row.label;
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "\{row.count} 項";
+                        color: Theme.secondary;
+                        font-size: Theme.font-body;
+                    }
+                    Text {
+                        text: row.size;
+                        color: Theme.secondary;
+                        font-size: Theme.font-body;
+                        min-width: 64px;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+        }
+        // Slint 免授權費授權（Royalty-free 2.0）的條件：在 app 裡顯示 Slint 標示
+        HorizontalLayout {
+            alignment: center;
+            AboutSlint { }
+        }
+    }
+}

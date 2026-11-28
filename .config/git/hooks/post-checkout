@@ -1,0 +1,4 @@
+#!/bin/sh
+# Git LFS 的 post-checkout（core.hooksPath 指到這裡後，git lfs install 的 hook 不會被執行）。
+command -v mise >/dev/null 2>&1 || exit 0
+exec mise exec -- git lfs post-checkout "$@"
