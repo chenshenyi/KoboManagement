@@ -26,7 +26,8 @@ const KEPUB_SUFFIX: &str = ".kepub.epub";
 const BOOK_SUFFIXES: [&str; 9] = [".epub", ".kepub", ".pdf", ".cbz", ".cbr", ".txt", ".html", ".rtf", ".mobi"];
 const SOURCE_TEXT_NAME: &str = "source.txt";
 const TRADITIONAL_TEXT_NAME: &str = "traditional.txt";
-const KEPUBIFY_MISSING_HINT: &str = "（未安裝 kepubify，epub 會直接複製；轉成 kepub 排版與翻頁速度較好）";
+const KEPUBIFY_MISSING_HINT: &str =
+    "（未安裝 kepubify，epub 會直接複製；轉成 kepub 排版與翻頁速度較好，可用 `brew install kepubify` 安裝）";
 pub const IMPORT_NEXT_STEP: &str =
     "下一步：退出 USB 讓 Kobo 匯入，重新連線後到視窗的「整理」頁歸櫃（命令列：`mise run kobo -- shelve --apply`）。";
 
