@@ -26,7 +26,7 @@ mise 裝的 kaf-cli、OpenCC 給測試與從終端機跑的命令列版用。程
 | 任務 | 做什麼 |
 | --- | --- |
 | `package` | 打包成「Kobo 管理.app」（含圖示）並安裝到 `~/Applications` |
-| `release` | 打包發佈用的 `target/release/Kobo-Management-<版本>-macos-arm64.zip`（只在 Apple 晶片的 Mac 上跑）：.app 以 `ditto -c -k --keepParent` 壓縮，不含第三方轉檔工具；執行檔裡的家目錄路徑換成 `~`，還留有本機路徑時不壓縮 |
+| `release` | 打包發佈用的 `target/release/Kobo-Management-<版本>-macos-arm64.zip`（只在 Apple 晶片的 Mac 上跑）：.app 以 `ditto -c -k --norsrc --noextattr --keepParent` 壓縮，不含第三方轉檔工具；執行檔裡的 repo 路徑換成 `.`、家目錄換成 `~`，還留有 repo 路徑、家目錄或使用者名稱時不壓縮，壓縮後確認 zip 裡只有 `kobo`、`Info.plist`、`AppIcon.icns` |
 | `kobo -- <子命令>` | 執行命令列版（參數接在 `--` 後面），有改動會先重新編譯 |
 | `fmt` | 格式化 Rust |
 | `check` | commit 前跑的全部檢查：格式、LFS 大檔、密鑰（betterleaks）、資料夾規模（sloc-guard）、clippy、測試、cargo-deny、cargo-machete |

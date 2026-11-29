@@ -7,7 +7,8 @@
 # 1. 從 packaging/icon.svg 產生各尺寸 PNG，iconutil 合成 AppIcon.icns
 # 2. cargo bundle 產生 .app。轉檔工具（opencc、kaf-cli、kepubify）不放進 .app（各自的授權另計），
 #    執行時才在 PATH 與 Homebrew 的位置找（src/import/converters.rs）
-# 3. 安裝：取代 ~/Applications 裡的舊版；發佈：執行檔裡的家目錄路徑換成 ~，確認沒有留下本機路徑後用 ditto 壓縮
+# 3. 安裝：取代 ~/Applications 裡的舊版；發佈：執行檔裡的 repo 與家目錄路徑換成 . 與 ~，確認沒有本機路徑與使用者名稱後
+#    用 ditto 壓縮（不帶資源分支與延伸屬性），再確認 zip 裡只有預期的檔案
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -49,18 +50,39 @@ if [[ "$MODE" == install ]]; then
     exit 0
 fi
 
-# 編譯器會把原始碼路徑（panic 的位置、依賴套件的路徑）留在執行檔裡；發佈版把家目錄換成 ~
-RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~" cargo bundle --release --format osx
+# 編譯器會把原始碼路徑留在執行檔裡：依賴套件（家目錄下的 cargo registry）、Slint 產生的 target/…/out/app.rs（repo 的路徑）。
+# 發佈版把 repo 換成 .、家目錄換成 ~（rustc 對同一路徑套用最後一條符合的，repo 放後面）
+RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=." cargo bundle --release --format osx
 binary="$BUNDLE_DIR/$APP_NAME/Contents/MacOS/kobo"
-if strings "$binary" | grep -qF "$HOME"; then
-    echo "執行檔裡還有本機路徑（$HOME），不壓縮：" >&2
-    strings "$binary" | grep -F "$HOME" | head -5 >&2
-    exit 1
-fi
+for local_text in "$PWD" "$HOME" "$(id -un)"; do
+    if strings "$binary" | grep -qF "$local_text"; then
+        echo "執行檔裡還有本機資訊（$local_text），不壓縮：" >&2
+        strings "$binary" | grep -F "$local_text" | head -5 >&2
+        exit 1
+    fi
+done
 
 pkgid="$(cargo pkgid --quiet)"
 version="${pkgid##*[#@]}"
 zip_path="target/release/Kobo-Management-${version}-macos-${RELEASE_ARCH}.zip"
 rm -f "$zip_path"
-ditto -c -k --keepParent "$BUNDLE_DIR/$APP_NAME" "$zip_path"
+# 不帶資源分支與延伸屬性（Finder 資訊、quarantine 等本機的屬性）
+ditto -c -k --norsrc --noextattr --keepParent "$BUNDLE_DIR/$APP_NAME" "$zip_path"
+
+# zip 裡只能有這些（頂層的 .app 資料夾名稱另外比；unzip 不認得 UTF-8 檔名，比對時去掉第一段）
+expected_entries="Contents/
+Contents/Info.plist
+Contents/MacOS/
+Contents/MacOS/kobo
+Contents/Resources/
+Contents/Resources/AppIcon.icns"
+entries="$(zipinfo -1 "$zip_path")"
+top_levels="$(LC_ALL=C cut -d/ -f1 <<<"$entries" | LC_ALL=C sort -u | wc -l | tr -d ' ')"
+inner="$(LC_ALL=C sed -n 's|^[^/]*/||p' <<<"$entries" | LC_ALL=C grep -v '^$' | LC_ALL=C sort)"
+if [[ "$top_levels" != 1 || "$inner" != "$(LC_ALL=C sort <<<"$expected_entries")" ]]; then
+    echo "zip 的內容不是預期的檔案，刪掉 $zip_path：" >&2
+    echo "$entries" >&2
+    rm -f "$zip_path"
+    exit 1
+fi
 echo "已產生：$zip_path"
