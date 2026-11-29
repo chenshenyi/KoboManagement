@@ -37,7 +37,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: mise run check
-        run: mise run check
+        run: cargo test --locked dragging_a_row -- --nocapture; mise run check
 
       - name: mise run blackbox
         run: mise run blackbox

@@ -101,7 +101,7 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
-    use i_slint_backend_testing::ElementHandle;
+    use i_slint_backend_testing::{ElementHandle, ElementRoot as _};
     use slint::platform::{PointerEventButton, WindowEvent};
     use slint::{ComponentHandle, DataTransfer, LogicalPosition, LogicalSize, SharedString};
 
@@ -162,6 +162,7 @@ mod tests {
         let moves = Rc::new(RefCell::new(Vec::new()));
         let recorded = Rc::clone(&moves);
         batch.on_move_book_to(move |from, slot| recorded.borrow_mut().push((from, slot)));
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(2));
 
         // 落點用每列的「往後移」按鈕定位：按鈕固定大小、垂直置中在 48px 的列裡，
         // 不像標題文字的高度跟位置會隨機器上的字型（CI 與本機不同）改變
@@ -175,6 +176,33 @@ mod tests {
         assert!((row_center(2) - row_center(1) - row_height).abs() < 0.5, "每列 48px");
         let quarter_row = row_height / 4.0;
         let at = |y: f32| LogicalPosition::new(x, y);
+        {
+            let point = at(row_center(1));
+            let dump = |label: &str| {
+                eprintln!("DBG ---- {label} point={point:?}");
+                window.root_element().visit_descendants(|h| {
+                    let (p, z) = (h.absolute_position(), h.size());
+                    if p.x <= point.x && point.x <= p.x + z.width && p.y <= point.y && point.y <= p.y + z.height {
+                        eprintln!("DBG {:?} id={:?} role={:?} label={:?} rect=({},{},{},{})", h.type_name(), h.id(), h.accessible_role(), h.accessible_label(), p.x, p.y, z.width, z.height);
+                    }
+                    std::ops::ControlFlow::<()>::Continue(())
+                });
+            };
+            dump("before");
+            let w = window.window();
+            w.dispatch_event(WindowEvent::PointerMoved { position: point });
+            w.dispatch_event(WindowEvent::PointerPressed { position: point, button: PointerEventButton::Left });
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(600));
+            dump("after hold");
+            for step in 1..=6 {
+                i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+                w.dispatch_event(WindowEvent::PointerMoved { position: at(point.y + 4.0 * step as f32) });
+                eprintln!("DBG step {step} drag_from={}", batch.get_drag_from());
+            }
+            w.dispatch_event(WindowEvent::PointerReleased { position: point, button: PointerEventButton::Left });
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(600));
+            moves.borrow_mut().clear();
+        }
         hold_and_drag(window.window(), at(row_center(1)), at(row_center(3) + quarter_row));
         assert_eq!(*moves.borrow(), [(0, 3)], "甲書拖到丙書下半部：插在最後");
         assert_eq!(batch.get_drag_from(), -1, "放下後清掉正在拖的列");
