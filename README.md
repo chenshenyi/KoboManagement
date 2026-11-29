@@ -64,9 +64,26 @@
 
 ## 安裝
 
-**目前不提供下載好的 app**：打包產物會編進建置那台電腦上轉檔工具的路徑，而且沒有簽章與公證。請從原始碼建置。
+### 從 Releases 下載（Apple 晶片的 Mac）
 
-需要：macOS、[git](https://git-scm.com/)、[Git LFS](https://git-lfs.com/)（repo 的 git hooks 需要）、[mise](https://mise.jdx.dev/)（Rust、OpenCC、kaf-cli 等其餘工具都由 mise 安裝）。
+1. 到 [Releases](https://github.com/chenshenyi/KoboManagement/releases) 下載 `Kobo-Management-<版本>-macos-arm64.zip`，解壓後把「Kobo 管理.app」拖進「應用程式」。
+2. **app 沒有簽章與公證**，第一次打開會被 macOS 擋下：在 Finder 對 app 按右鍵 →「打開」→ 再按「打開」。
+   或在終端機執行 `xattr -dr com.apple.quarantine "/Applications/Kobo 管理.app"` 後照常打開。
+
+app 本身不含轉檔工具（各自有自己的授權），**只有匯入 txt 與轉成 kepub 需要另外裝**，其他功能不用：
+
+| 用途 | 工具 | 安裝 |
+| --- | --- | --- |
+| txt 轉繁體 epub（必要） | [OpenCC](https://github.com/BYVoid/OpenCC) | `brew install opencc` |
+| txt 轉繁體 epub（必要） | [kaf-cli](https://github.com/ystyle/kaf-cli) | 沒有 Homebrew 套件：從 [Releases](https://github.com/ystyle/kaf-cli/releases) 下載 `darwin_arm64` 版，解壓後把 `kaf-cli` 放進 `/opt/homebrew/bin`，再執行 `xattr -d com.apple.quarantine /opt/homebrew/bin/kaf-cli` |
+| epub 轉 kepub（選用，排版與翻頁較好） | [kepubify](https://github.com/pgaskin/kepubify) | `brew install kepubify` |
+
+app 執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找這些工具；從 Finder 開的 app 也找得到。
+沒裝時匯入 txt 會說明缺哪個、怎麼裝；沒有 kepubify 時 epub 直接複製。
+
+### 從原始碼建置
+
+需要：macOS、[git](https://git-scm.com/)、[Git LFS](https://git-lfs.com/)（repo 的 git hooks 需要）、[mise](https://mise.jdx.dev/)（Rust 與打包工具都由 mise 安裝）。
 
 ```bash
 git clone https://github.com/chenshenyi/KoboManagement.git
@@ -75,13 +92,11 @@ mise trust            # 信任這個 repo 的 mise 設定
 mise run package      # 安裝工具、打包成「Kobo 管理.app」並放進 ~/Applications（第一次要幾分鐘）
 ```
 
-之後從 Launchpad 或 Spotlight 開「Kobo 管理」。更新程式（`git pull`）或 mise 的工具版本後，再跑一次 `mise run package`。
+之後從 Launchpad 或 Spotlight 開「Kobo 管理」。更新程式（`git pull`）後再跑一次 `mise run package`。
+mise 也會裝 OpenCC 與 kaf-cli，但那是給開發與測試用的、只在這個資料夾裡有效；從 Finder 開的 app 要用上面表格的方式安裝。
 
 > **注意**：mise 安裝工具時會把這個 clone 的 git hooks 指到 `.config/git/hooks`（`git config core.hooksPath`；commit 前檢查大檔與密鑰、push 時上傳 Git LFS 物件）。
 > 只用不 commit 的話沒有影響；不想要可以在安裝後執行 `git config --unset core.hooksPath`。
-
-選用：[kepubify](https://github.com/pgaskin/kepubify) 在 `PATH` 上時，匯入的 epub 會轉成 Kobo 的 kepub 格式。
-從 Finder 開的 app 只看得到系統目錄，所以目前只有命令列版找得到自己安裝的 kepubify。
 
 ## 快速開始
 
@@ -151,7 +166,7 @@ mise run kobo -- --help                        # 全部子命令
 - **txt 一律轉成繁體**：匯入 txt 時一律用 OpenCC 轉成繁體（台灣用字），目前不能關掉；不想轉的請先自己做成 epub。
 - **只有中文介面**。
 - **安裝會改 git hooks**：見上面「安裝」的注意事項。
-- **沒有下載版**：打包產物含建置機器上的工具路徑、未簽章，目前只能從原始碼建置。
+- **下載版沒有簽章與公證**：第一次打開要右鍵 →「打開」（見「安裝」）；只提供 Apple 晶片（arm64）版。
 - **FAT 檔案系統**：寫入中途斷電或拔線可能留下暫存檔，下次執行時會停下並說明處理步驟。
 
 ## 常見問題
