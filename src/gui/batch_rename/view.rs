@@ -119,7 +119,7 @@ mod tests {
     }
 
     /// 側欄的 `ScrollView` 能捲動時，按下後 500ms 內的移動會被它當成捲動、`DragArea` 收不到；
-    /// 測試後端的 `mock_drag` 按下就移動，結果跟著側欄能不能捲動（CI 的 macOS runner 上字型不同，版面跟本機不一樣）而變。
+    /// 測試後端的 `mock_drag` 按下就移動，結果會跟著側欄內容的長短而變。
     /// 這裡照真人的拖法：按住超過那段時間再垂直拖過去。
     fn hold_and_drag(window: &slint::Window, from: LogicalPosition, to: LogicalPosition) {
         const HOLD: Duration = Duration::from_millis(600);
@@ -162,6 +162,9 @@ mod tests {
         let moves = Rc::new(RefCell::new(Vec::new()));
         let recorded = Rc::clone(&moves);
         batch.on_move_book_to(move |from, slot| recorded.borrow_mut().push((from, slot)));
+        // 先讓版面定下來再量座標：模擬時間前進時才會跑變更處理、建立待建的 if／for 元素，
+        // 側欄寬度會變（本機 264→300px），先量的座標到拖曳時就偏掉了
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(2));
 
         // 落點用每列的「往後移」按鈕定位：按鈕固定大小、垂直置中在 48px 的列裡，
         // 不像標題文字的高度跟位置會隨機器上的字型（CI 與本機不同）改變
