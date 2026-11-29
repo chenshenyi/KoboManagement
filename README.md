@@ -67,7 +67,8 @@
 ### 從 Releases 下載（Apple 晶片的 Mac）
 
 1. 到 [Releases](https://github.com/chenshenyi/KoboManagement/releases) 下載 `Kobo-Management-<版本>-macos-arm64.zip`，解壓後把「Kobo 管理.app」拖進「應用程式」。
-2. **app 沒有簽章與公證**，第一次打開會被 macOS 擋下：在 Finder 對 app 按右鍵 →「打開」→ 再按「打開」。
+2. **app 沒有簽章與公證**，第一次打開會被 macOS 擋下（macOS 15 起右鍵 →「打開」已經不能略過）：先打開一次讓它被擋，
+   再到「系統設定 → 隱私權與安全性」，在下方「安全性」找到「Kobo 管理」被阻擋的說明，按「仍要打開」並確認。
    或在終端機執行 `xattr -dr com.apple.quarantine "/Applications/Kobo 管理.app"` 後照常打開。
 
 app 本身不含轉檔工具（各自有自己的授權），**只有匯入 txt 與轉成 kepub 需要另外裝**，其他功能不用：
@@ -75,7 +76,7 @@ app 本身不含轉檔工具（各自有自己的授權），**只有匯入 txt 
 | 用途 | 工具 | 安裝 |
 | --- | --- | --- |
 | txt 轉繁體 epub（必要） | [OpenCC](https://github.com/BYVoid/OpenCC) | `brew install opencc` |
-| txt 轉繁體 epub（必要） | [kaf-cli](https://github.com/ystyle/kaf-cli) | 沒有 Homebrew 套件：從 [Releases](https://github.com/ystyle/kaf-cli/releases) 下載 `darwin_arm64` 版，解壓後把 `kaf-cli` 放進 `/opt/homebrew/bin`，再執行 `xattr -d com.apple.quarantine /opt/homebrew/bin/kaf-cli` |
+| txt 轉繁體 epub（必要） | [kaf-cli](https://github.com/ystyle/kaf-cli) | 沒有 Homebrew 套件：從 [Releases](https://github.com/ystyle/kaf-cli/releases) 下載檔名像 `kaf-cli_v1.3.16_darwin_arm64.zip` 的檔案（本專案用 1.3.16 建置與測試；其他版本對照檔名裡的版本與 `darwin_arm64`），解壓後把 `kaf-cli` 放進 `/opt/homebrew/bin`（沒有這個資料夾時放進 `/usr/local/bin`），再對它執行 `xattr -d com.apple.quarantine` |
 | epub 轉 kepub（選用，排版與翻頁較好） | [kepubify](https://github.com/pgaskin/kepubify) | `brew install kepubify` |
 
 app 執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找這些工具；從 Finder 開的 app 也找得到。
@@ -166,7 +167,7 @@ mise run kobo -- --help                        # 全部子命令
 - **txt 一律轉成繁體**：匯入 txt 時一律用 OpenCC 轉成繁體（台灣用字），目前不能關掉；不想轉的請先自己做成 epub。
 - **只有中文介面**。
 - **安裝會改 git hooks**：見上面「安裝」的注意事項。
-- **下載版沒有簽章與公證**：第一次打開要右鍵 →「打開」（見「安裝」）；只提供 Apple 晶片（arm64）版。
+- **下載版沒有簽章與公證**：第一次打開要到「系統設定 → 隱私權與安全性」按「仍要打開」，或用 `xattr` 移除隔離標記（見「安裝」）；只提供 Apple 晶片（arm64）版。
 - **FAT 檔案系統**：寫入中途斷電或拔線可能留下暫存檔，下次執行時會停下並說明處理步驟。
 
 ## 常見問題

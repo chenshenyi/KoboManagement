@@ -71,7 +71,8 @@ impl Tool {
         match self {
             Self::OpenCc => "brew install opencc",
             Self::KafCli => {
-                "從 https://github.com/ystyle/kaf-cli/releases 下載 darwin_arm64 版，解壓後把 kaf-cli 放進 /opt/homebrew/bin"
+                "從 https://github.com/ystyle/kaf-cli/releases 下載 darwin_arm64 版，解壓後把 kaf-cli 放進 /opt/homebrew/bin\
+                 （沒有這個資料夾時放進 /usr/local/bin；只用命令列版時放在 PATH 上任一資料夾也可以）"
             }
             Self::Kepubify => "brew install kepubify",
         }
