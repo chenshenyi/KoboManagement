@@ -99,16 +99,15 @@ pub fn refresh(state: &State, globals: &BatchRename<'_>) {
 mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
-    use std::time::Duration;
 
     use i_slint_backend_testing::ElementHandle;
-    use slint::platform::{PointerEventButton, WindowEvent};
     use slint::{ComponentHandle, DataTransfer, LogicalPosition, LogicalSize, SharedString};
 
     use crate::gui::nav::NavPage;
 
     use crate::gui::ui::{AppState, AppWindow, BatchRename, OrderRow, SidebarTabItem};
     use crate::gui::view::model;
+    use crate::gui::view::testing::{center_y, hold_and_drag, settle};
 
     fn row(title: &str) -> OrderRow {
         OrderRow {
@@ -116,26 +115,6 @@ mod tests {
             title: SharedString::from(title),
             detail: SharedString::from("Books"),
         }
-    }
-
-    /// 側欄的 `ScrollView` 能捲動時，按下後 500ms 內的移動會被它當成捲動、`DragArea` 收不到；
-    /// 測試後端的 `mock_drag` 按下就移動，結果會跟著側欄內容的長短而變。
-    /// 這裡照真人的拖法：按住超過那段時間再垂直拖過去。
-    fn hold_and_drag(window: &slint::Window, from: LogicalPosition, to: LogicalPosition) {
-        const HOLD: Duration = Duration::from_millis(600);
-        const STEP: Duration = Duration::from_millis(16);
-        const STEPS: u16 = 20;
-        let button = PointerEventButton::Left;
-        window.dispatch_event(WindowEvent::PointerMoved { position: from });
-        window.dispatch_event(WindowEvent::PointerPressed { position: from, button });
-        i_slint_backend_testing::mock_elapsed_time(HOLD);
-        for step in 1..=STEPS {
-            let progress = f32::from(step) / f32::from(STEPS);
-            let y = (to.y - from.y).mul_add(progress, from.y);
-            i_slint_backend_testing::mock_elapsed_time(STEP);
-            window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(from.x, y) });
-        }
-        window.dispatch_event(WindowEvent::PointerReleased { position: to, button });
     }
 
     #[test]
@@ -162,28 +141,22 @@ mod tests {
         let moves = Rc::new(RefCell::new(Vec::new()));
         let recorded = Rc::clone(&moves);
         batch.on_move_book_to(move |from, slot| recorded.borrow_mut().push((from, slot)));
-        // 先讓版面定下來再量座標：模擬時間前進時才會跑變更處理、建立待建的 if／for 元素，
-        // 側欄寬度會變（本機 264→300px），先量的座標到拖曳時就偏掉了
-        i_slint_backend_testing::mock_elapsed_time(Duration::from_secs(2));
+        settle();
 
         // 落點用每列的「往後移」按鈕定位：按鈕固定大小、垂直置中在 48px 的列裡，
         // 不像標題文字的高度跟位置會隨機器上的字型（CI 與本機不同）改變
         let find = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next().unwrap();
-        let row_center = |number: usize| {
-            let button = find(&format!("第 {number} 本往後移"));
-            button.absolute_position().y + button.size().height / 2.0
-        };
+        let row_center = |number: usize| center_y(&find(&format!("第 {number} 本往後移")));
         let x = find("丙書").absolute_position().x + 4.0;
         let row_height = 48.0;
         assert!((row_center(2) - row_center(1) - row_height).abs() < 0.5, "每列 48px");
         let quarter_row = row_height / 4.0;
-        let at = |y: f32| LogicalPosition::new(x, y);
-        hold_and_drag(window.window(), at(row_center(1)), at(row_center(3) + quarter_row));
+        hold_and_drag(window.window(), LogicalPosition::new(x, row_center(1)), row_center(3) + quarter_row);
         assert_eq!(*moves.borrow(), [(0, 3)], "甲書拖到丙書下半部：插在最後");
         assert_eq!(batch.get_drag_from(), -1, "放下後清掉正在拖的列");
 
         moves.borrow_mut().clear();
-        hold_and_drag(window.window(), at(row_center(3)), at(row_center(1) - quarter_row));
+        hold_and_drag(window.window(), LogicalPosition::new(x, row_center(3)), row_center(1) - quarter_row);
         assert_eq!(*moves.borrow(), [(2, 0)], "丙書拖到甲書上半部：插在最前");
     }
 }

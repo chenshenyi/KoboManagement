@@ -291,4 +291,65 @@ mod tests {
         assert_eq!(table_summary(3, 3), "顯示 3 本");
         assert_eq!(table_summary(1, 3), "欄位篩選後顯示 1／3 本");
     }
+
+    /// 欄位選單拖曳排序：用測試後端送滑鼠事件拖一欄，確認放下時交給 Rust 的是（欄位, 插入點）
+    #[test]
+    fn dragging_a_column_in_the_chooser_reports_key_and_insertion_point() {
+        use std::cell::RefCell;
+
+        use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+        use slint::platform::PointerEventButton;
+        use slint::{ComponentHandle, DataTransfer, LogicalPosition, LogicalSize, SharedString};
+
+        use crate::gui::nav::NavPage;
+        use crate::gui::ui::{AppState, AppWindow, TableColumnChoice};
+        use crate::gui::view::model;
+        use crate::gui::view::testing::{center_y, hold_and_drag, settle};
+
+        i_slint_backend_testing::init_no_event_loop();
+        let window = AppWindow::new().unwrap();
+        window.window().set_size(LogicalSize::new(1080.0, 760.0));
+        let state = window.global::<AppState<'_>>();
+        state.set_connected(true);
+        state.set_page(NavPage::Library.index());
+        // 沒有書時只有篩選中才顯示表格（才看得到「欄位」按鈕）
+        state.set_table_filtered(true);
+        let choice = |label: &str| TableColumnChoice {
+            key: SharedString::from(format!("{label}-key")),
+            label: SharedString::from(label),
+            visible: true,
+        };
+        state.set_table_column_choices(model(vec![choice("甲欄"), choice("乙欄"), choice("丙欄")]));
+        let mut payload = DataTransfer::default();
+        payload.set_plain_text(SharedString::from("排序"));
+        state.set_drag_payload(payload);
+        let moves = Rc::new(RefCell::new(Vec::new()));
+        let recorded = Rc::clone(&moves);
+        state.on_table_move_column_to(move |key, slot| recorded.borrow_mut().push((key.to_string(), slot)));
+        let find = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next().unwrap();
+        settle();
+        let columns_button = ElementHandle::find_by_accessible_label(&window, "欄位")
+            .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
+            .unwrap();
+        columns_button.mock_single_click(PointerEventButton::Left);
+        settle();
+
+        // 浮層裡元素的 absolute_position 是相對於浮層的；浮層位置照 book_table.slint 的 chooser：
+        // 右緣對齊「欄位」按鈕、寬 280px，在按鈕下方 4px
+        let (button_position, button_size) = (columns_button.absolute_position(), columns_button.size());
+        let popup_x = button_position.x + button_size.width - 280.0;
+        let popup_y = button_position.y + button_size.height + 4.0;
+        // 落點用每欄的「往後移」按鈕（固定大小、垂直置中在 30px 的列裡，列間距 2px）定位
+        let row_center = |label: &str| popup_y + center_y(&find(&format!("{label}往後移")));
+        let row_height = 30.0;
+        assert!((row_center("乙欄") - row_center("甲欄") - row_height - 2.0).abs() < 0.5, "每欄 30px＋間距 2px");
+        let quarter_row = row_height / 4.0;
+        let x = popup_x + find("甲欄").absolute_position().x + 40.0;
+        hold_and_drag(window.window(), LogicalPosition::new(x, row_center("甲欄")), row_center("丙欄") + quarter_row);
+        assert_eq!(*moves.borrow(), [("甲欄-key".to_owned(), 3)], "甲欄拖到丙欄下半部：插在最後");
+
+        moves.borrow_mut().clear();
+        hold_and_drag(window.window(), LogicalPosition::new(x, row_center("丙欄")), row_center("甲欄") - quarter_row);
+        assert_eq!(*moves.borrow(), [("丙欄-key".to_owned(), 0)], "丙欄拖到甲欄上半部：插在最前");
+    }
 }

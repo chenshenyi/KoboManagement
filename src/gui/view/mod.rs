@@ -4,6 +4,8 @@ use slint::{ModelRc, SharedString, VecModel};
 
 mod library;
 mod sidebar;
+#[cfg(test)]
+pub mod testing;
 
 use super::pages::tidy::{clean_preview, shelve_preview};
 use super::rows::changes::ChangeItem;
