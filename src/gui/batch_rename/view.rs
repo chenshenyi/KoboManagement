@@ -142,20 +142,23 @@ mod tests {
         let recorded = Rc::clone(&moves);
         batch.on_move_book_to(move |from, slot| recorded.borrow_mut().push((from, slot)));
 
-        let title = |text: &str| ElementHandle::find_by_accessible_label(&window, text).next().unwrap();
-        let target = title("丙書");
-        let below = LogicalPosition::new(
-            target.absolute_position().x + 4.0,
-            target.absolute_position().y + target.size().height + 12.0,
-        );
-        title("甲書").mock_drag(below, PointerEventButton::Left);
+        // 落點用每列的「往後移」按鈕定位：按鈕固定大小、垂直置中在 48px 的列裡，
+        // 不像標題文字的高度跟位置會隨機器上的字型（CI 與本機不同）改變
+        let find = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next().unwrap();
+        let row_center = |number: usize| {
+            let button = find(&format!("第 {number} 本往後移"));
+            button.absolute_position().y + button.size().height / 2.0
+        };
+        let x = find("丙書").absolute_position().x + 4.0;
+        let row_height = 48.0;
+        assert!((row_center(2) - row_center(1) - row_height).abs() < 0.5, "每列 48px");
+        let quarter_row = row_height / 4.0;
+        find("甲書").mock_drag(LogicalPosition::new(x, row_center(3) + quarter_row), PointerEventButton::Left);
         assert_eq!(*moves.borrow(), [(0, 3)], "甲書拖到丙書下半部：插在最後");
         assert_eq!(batch.get_drag_from(), -1, "放下後清掉正在拖的列");
 
         moves.borrow_mut().clear();
-        // 甲書那一列的上半部（標題在列的上半，標題頂端往下 2px）
-        let above = LogicalPosition::new(target.absolute_position().x + 4.0, title("甲書").absolute_position().y + 2.0);
-        title("丙書").mock_drag(above, PointerEventButton::Left);
+        find("丙書").mock_drag(LogicalPosition::new(x, row_center(1) - quarter_row), PointerEventButton::Left);
         assert_eq!(*moves.borrow(), [(2, 0)], "丙書拖到甲書上半部：插在最前");
     }
 }
