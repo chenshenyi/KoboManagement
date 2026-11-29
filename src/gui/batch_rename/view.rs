@@ -94,14 +94,15 @@ pub fn refresh(state: &State, globals: &BatchRename<'_>) {
     );
 }
 
-/// 拖曳排序：用測試後端的 `mock_drag` 拖一列（按住、拖過門檻、放開），確認放下時交給 Rust 的是（從第幾本, 插入點）
+/// 拖曳排序：用測試後端送滑鼠事件拖一列（按住、拖過門檻、放開），確認放下時交給 Rust 的是（從第幾本, 插入點）
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
+    use std::time::Duration;
 
     use i_slint_backend_testing::ElementHandle;
-    use slint::platform::PointerEventButton;
+    use slint::platform::{PointerEventButton, WindowEvent};
     use slint::{ComponentHandle, DataTransfer, LogicalPosition, LogicalSize, SharedString};
 
     use crate::gui::nav::NavPage;
@@ -115,6 +116,26 @@ mod tests {
             title: SharedString::from(title),
             detail: SharedString::from("Books"),
         }
+    }
+
+    /// 側欄的 `ScrollView` 能捲動時，按下後 500ms 內的移動會被它當成捲動、`DragArea` 收不到；
+    /// 測試後端的 `mock_drag` 按下就移動，結果跟著側欄能不能捲動（CI 的 macOS runner 上字型不同，版面跟本機不一樣）而變。
+    /// 這裡照真人的拖法：按住超過那段時間再垂直拖過去。
+    fn hold_and_drag(window: &slint::Window, from: LogicalPosition, to: LogicalPosition) {
+        const HOLD: Duration = Duration::from_millis(600);
+        const STEP: Duration = Duration::from_millis(16);
+        const STEPS: u16 = 20;
+        let button = PointerEventButton::Left;
+        window.dispatch_event(WindowEvent::PointerMoved { position: from });
+        window.dispatch_event(WindowEvent::PointerPressed { position: from, button });
+        i_slint_backend_testing::mock_elapsed_time(HOLD);
+        for step in 1..=STEPS {
+            let progress = f32::from(step) / f32::from(STEPS);
+            let y = (to.y - from.y).mul_add(progress, from.y);
+            i_slint_backend_testing::mock_elapsed_time(STEP);
+            window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(from.x, y) });
+        }
+        window.dispatch_event(WindowEvent::PointerReleased { position: to, button });
     }
 
     #[test]
@@ -153,12 +174,13 @@ mod tests {
         let row_height = 48.0;
         assert!((row_center(2) - row_center(1) - row_height).abs() < 0.5, "每列 48px");
         let quarter_row = row_height / 4.0;
-        find("甲書").mock_drag(LogicalPosition::new(x, row_center(3) + quarter_row), PointerEventButton::Left);
+        let at = |y: f32| LogicalPosition::new(x, y);
+        hold_and_drag(window.window(), at(row_center(1)), at(row_center(3) + quarter_row));
         assert_eq!(*moves.borrow(), [(0, 3)], "甲書拖到丙書下半部：插在最後");
         assert_eq!(batch.get_drag_from(), -1, "放下後清掉正在拖的列");
 
         moves.borrow_mut().clear();
-        find("丙書").mock_drag(LogicalPosition::new(x, row_center(1) - quarter_row), PointerEventButton::Left);
+        hold_and_drag(window.window(), at(row_center(3)), at(row_center(1) - quarter_row));
         assert_eq!(*moves.borrow(), [(2, 0)], "丙書拖到甲書上半部：插在最前");
     }
 }
