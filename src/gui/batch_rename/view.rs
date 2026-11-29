@@ -153,6 +153,30 @@ mod tests {
         let row_height = 48.0;
         assert!((row_center(2) - row_center(1) - row_height).abs() < 0.5, "每列 48px");
         let quarter_row = row_height / 4.0;
+        {
+            use slint::platform::WindowEvent;
+            for t in ["甲書","乙書","丙書","第 1 本往後移","第 3 本往後移","批次改標題"] {
+                let h = find(t);
+                eprintln!("DBG {t} pos={:?} size={:?}", h.absolute_position(), h.size());
+            }
+            eprintln!("DBG win={:?} sf={} mocked={}", window.window().size(), window.window().scale_factor(), i_slint_backend_testing::get_mocked_time());
+            let source = find("甲書");
+            let start = LogicalPosition::new(source.absolute_position().x + source.size().width / 2.0, source.absolute_position().y + source.size().height / 2.0);
+            let end = LogicalPosition::new(x, row_center(3) + quarter_row);
+            let w = window.window();
+            w.dispatch_event(WindowEvent::PointerMoved { position: start });
+            w.dispatch_event(WindowEvent::PointerPressed { position: start, button: PointerEventButton::Left });
+            for step in 1..=30 {
+                let t = step as f32 / 30.0;
+                let pos = LogicalPosition::new(start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t);
+                i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+                w.dispatch_event(WindowEvent::PointerMoved { position: pos });
+                eprintln!("DBG step {step} pos={pos:?} drag_from={}", batch.get_drag_from());
+            }
+            w.dispatch_event(WindowEvent::PointerReleased { position: end, button: PointerEventButton::Left });
+            eprintln!("DBG released moves={:?} drag_from={}", moves.borrow(), batch.get_drag_from());
+            moves.borrow_mut().clear();
+        }
         find("甲書").mock_drag(LogicalPosition::new(x, row_center(3) + quarter_row), PointerEventButton::Left);
         assert_eq!(*moves.borrow(), [(0, 3)], "甲書拖到丙書下半部：插在最後");
         assert_eq!(batch.get_drag_from(), -1, "放下後清掉正在拖的列");
