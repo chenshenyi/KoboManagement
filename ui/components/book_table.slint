@@ -501,7 +501,8 @@ export component BookTable inherits VerticalLayout {
         }
     }
 
-    // 欄位選單：勾選要顯示的欄、上下移動調整順序
+    // 欄位選單：勾選要顯示的欄、上下移動調整順序。
+    // 位置與寬度（280px、按鈕下方 4px）改了要一起改 src/gui/table/events.rs 的拖曳測試（它照這裡算浮層位置）
     chooser := PopupWindow {
         x: columns-button.x + columns-button.width - 280px;
         y: columns-button.y + columns-button.height + 4px;

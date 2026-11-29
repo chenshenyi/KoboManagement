@@ -1,6 +1,6 @@
 [package]
 name = "kobo"
-version = "0.1.0"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.100"
 description = "管理 Kobo 電子書閱讀器（USB 掛載時使用）"
@@ -19,7 +19,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 jiff = "1.0.2"
 # 讀資料庫的暫存複本、txt 轉檔的工作目錄
 tempfile = "3.27.0"
-# 找 PATH 上的 opencc、kaf-cli、kepubify
+# 執行時在 PATH 與 Homebrew 的位置找 opencc、kaf-cli、kepubify
 which = "8.0.6"
 # 磁碟容量（statvfs）
 nix = { version = "0.32.0", features = ["fs"] }

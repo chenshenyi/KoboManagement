@@ -335,7 +335,7 @@ mod tests {
         settle();
 
         // 浮層裡元素的 absolute_position 是相對於浮層的；浮層位置照 book_table.slint 的 chooser：
-        // 右緣對齊「欄位」按鈕、寬 280px，在按鈕下方 4px
+        // 右緣對齊「欄位」按鈕、寬 280px，在按鈕下方 4px（ui/components/book_table.slint 的 chooser，改了要一起改）
         let (button_position, button_size) = (columns_button.absolute_position(), columns_button.size());
         let popup_x = button_position.x + button_size.width - 280.0;
         let popup_y = button_position.y + button_size.height + 4.0;

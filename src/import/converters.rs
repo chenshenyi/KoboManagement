@@ -3,7 +3,8 @@
 //! `OpenCC` 用官方 `opencc` 指令而不是純 Rust 的實作：2026-11-23 比對過 ferrous-opencc 0.4.0，
 //! 單一詞條全部一致，但連續文字約一成的行斷詞不同（例：「小丑跳梁」被轉成「小醜跳樑」）。
 
-use std::ffi::OsStr;
+use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Write as _};
@@ -62,6 +63,18 @@ impl Tool {
             Self::OpenCc => "opencc",
             Self::KafCli => "kaf-cli",
             Self::Kepubify => "kepubify",
+        }
+    }
+
+    /// 沒裝時怎麼安裝；kaf-cli 沒有 Homebrew 套件，從 GitHub 下載執行檔
+    pub const fn install_hint(self) -> &'static str {
+        match self {
+            Self::OpenCc => "brew install opencc",
+            Self::KafCli => {
+                "從 https://github.com/ystyle/kaf-cli/releases 下載 darwin_arm64 版，解壓後把 kaf-cli 放進 /opt/homebrew/bin\
+                 （沒有這個資料夾時放進 /usr/local/bin；只用命令列版時放在 PATH 上任一資料夾也可以）"
+            }
+            Self::Kepubify => "brew install kepubify",
         }
     }
 }
@@ -157,26 +170,37 @@ pub fn to_utf8(data: &[u8], encoding: TextEncoding) -> Result<Vec<u8>, String> {
     decode_text(data, encoding).map(|decoded| decoded.text.into_bytes())
 }
 
-/// 打包時編進執行檔的工具目錄（見 build.rs）；從終端機執行時是空的，只看 PATH
-const BUNDLED_TOOL_PATH: Option<&str> = option_env!("KOBO_TOOL_PATH");
+/// Homebrew 的安裝位置（Apple 晶片、Intel）：從 Finder 開的 .app 的 PATH 只有系統目錄，要自己補上
+const COMMON_TOOL_DIRECTORIES: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
 
-/// 先找 PATH，找不到再找打包時記下的目錄
-fn find_tool(tool: Tool) -> Option<PathBuf> {
-    which::which(tool.command()).ok().or_else(|| {
-        let directories = BUNDLED_TOOL_PATH?;
-        which::which_in(tool.command(), Some(directories), Path::new("/")).ok()
-    })
+/// 找工具的目錄：PATH 的每一段，再接 Homebrew 的位置
+fn search_path(path: Option<&OsStr>) -> OsString {
+    let directories = path.map(env::split_paths).into_iter().flatten();
+    let common = COMMON_TOOL_DIRECTORIES.iter().map(PathBuf::from);
+    env::join_paths(directories.chain(common)).unwrap_or_default()
 }
 
+fn find_tool_in(tool: Tool, search: &OsStr) -> Option<PathBuf> {
+    which::which_in(tool.command(), Some(search), Path::new("/")).ok()
+}
+
+/// 執行時在 PATH 與 Homebrew 的位置找；找不到的工具是 None（只停用需要它的轉檔）
 pub fn find_tools() -> Tools {
-    Tools { opencc: find_tool(Tool::OpenCc), kaf_cli: find_tool(Tool::KafCli), kepubify: find_tool(Tool::Kepubify) }
+    let search = search_path(env::var_os("PATH").as_deref());
+    Tools {
+        opencc: find_tool_in(Tool::OpenCc, &search),
+        kaf_cli: find_tool_in(Tool::KafCli, &search),
+        kepubify: find_tool_in(Tool::Kepubify, &search),
+    }
 }
 
 pub fn require_tool(path: Option<&Path>, tool: Tool) -> Outcome<&Path> {
     path.ok_or_else(|| {
         Problem::Fatal(format!(
-            "找不到 {}，請在 KoboManagement 目錄執行 `mise run package`（會先裝好工具並重新打包）後再試。",
-            tool.command()
+            "找不到 {}，txt 轉 epub 需要它（其他格式用不到，先拿掉 txt 就能匯入）。安裝方式：{}。裝好後再試一次（找的位置：PATH、{}）。",
+            tool.command(),
+            tool.install_hint(),
+            COMMON_TOOL_DIRECTORIES.join("、"),
         ))
     })
 }
@@ -351,9 +375,41 @@ mod tests {
     }
 
     #[test]
-    fn missing_tool_points_to_setup() {
-        let message = require_tool(None, Tool::KafCli).err().map_or_else(String::new, |problem| problem.to_string());
-        assert!(message.contains("mise run package"));
-        assert!(message.contains("kaf-cli"));
+    fn missing_tool_explains_how_to_install() {
+        for (tool, hint) in
+            [(Tool::OpenCc, "brew install opencc"), (Tool::KafCli, "github.com/ystyle/kaf-cli/releases")]
+        {
+            let message = require_tool(None, tool).err().map_or_else(String::new, |problem| problem.to_string());
+            assert!(message.contains(tool.command()) && message.contains(hint), "{tool:?}：{message}");
+            assert!(message.contains("/opt/homebrew/bin"), "{tool:?}：{message}");
+        }
+    }
+
+    /// 從 Finder 開的 .app 的 PATH 沒有 Homebrew：PATH 之後一定接上 Homebrew 的位置
+    #[test]
+    fn search_path_appends_homebrew_after_path() {
+        let joined = |directories: &[&str]| env::join_paths(directories).unwrap();
+        assert_eq!(
+            search_path(Some(&joined(&["/usr/bin", "/bin"]))),
+            joined(&["/usr/bin", "/bin", "/opt/homebrew/bin", "/usr/local/bin"])
+        );
+        assert_eq!(search_path(None), joined(&["/opt/homebrew/bin", "/usr/local/bin"]));
+    }
+
+    #[test]
+    fn tools_are_found_only_where_an_executable_exists() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let installed = tempfile::tempdir().unwrap();
+        let empty = tempfile::tempdir().unwrap();
+        let program = installed.path().join("kepubify");
+        fs::write(&program, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let search = env::join_paths([empty.path(), installed.path()]).unwrap();
+        assert_eq!(find_tool_in(Tool::Kepubify, &search), Some(program.clone()), "找得到");
+        assert_eq!(find_tool_in(Tool::OpenCc, &search), None, "沒裝的工具");
+        assert_eq!(find_tool_in(Tool::Kepubify, empty.path().as_os_str()), None, "目錄裡沒有");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(find_tool_in(Tool::Kepubify, &search), None, "沒有執行權限的不算");
     }
 }

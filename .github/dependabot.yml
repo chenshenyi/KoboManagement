@@ -1,0 +1,10 @@
+# 每週檢查 CI 用的 GitHub Actions 有沒有新版：action 釘 commit SHA（.github/workflows/ci.yml），
+# Dependabot 開 PR 時一起更新 SHA 與行尾的版本註解。Rust 依賴固定在 Cargo.lock、手動升級，這裡不管。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "CI"

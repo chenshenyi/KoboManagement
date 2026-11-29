@@ -7,9 +7,6 @@ use slint_build::{CompileError, CompilerConfiguration};
 const UI_ENTRY: &str = "ui/app.slint";
 const STYLE: &str = "cupertino";
 
-/// 打包時（mise run package）由 mise 找到的轉檔工具目錄，編進執行檔；從 Finder 開 .app 時 PATH 裡沒有它們
-const TOOL_PATH_VARIABLE: &str = "KOBO_TOOL_PATH";
-
 /// 編進執行檔的 git commit（`option_env!`）；不在 git 裡建置時沒有這個值
 const COMMIT_VARIABLE: &str = "KOBO_GIT_COMMIT";
 
@@ -31,7 +28,6 @@ fn embed_commit() {
 }
 
 fn main() -> Result<(), CompileError> {
-    println!("cargo::rerun-if-env-changed={TOOL_PATH_VARIABLE}");
     embed_commit();
     // 除錯資訊（元件的型別名稱與 id）release 也帶：檢查模式（src/gui/inspect/）與版面測試
     // （`i_slint_backend_testing::ElementHandle`）都靠它找出點到的是哪個元件；

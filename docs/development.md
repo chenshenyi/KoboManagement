@@ -15,6 +15,10 @@ mise install        # 安裝 [tools]；postinstall 會把 git hooks 指到 .conf
 **注意**：`mise install` 會執行 `git config core.hooksPath .config/git/hooks`（commit 前擋下沒走 Git LFS 的大檔與密鑰、push 時上傳 LFS 物件）。
 不想要 repo 的 hooks 時，裝完後 `git config --unset core.hooksPath`。個人的 mise 覆寫寫在 gitignored 的 `*.local.toml`。
 
+mise 裝的 kaf-cli、OpenCC 給測試與從終端機跑的命令列版用。程式執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找轉檔工具，
+不把建置那台電腦的路徑編進執行檔（`import::converters::find_tools`）；從 Finder 開的 .app 的 `PATH` 只有系統目錄、沒有 mise 的工具，
+要測 .app 的 txt 匯入時照 README「安裝」的方式另外裝。
+
 ## mise 任務
 
 一律 `mise run <task>`（`mise tasks` 列出全部）：
@@ -22,6 +26,7 @@ mise install        # 安裝 [tools]；postinstall 會把 git hooks 指到 .conf
 | 任務 | 做什麼 |
 | --- | --- |
 | `package` | 打包成「Kobo 管理.app」（含圖示）並安裝到 `~/Applications` |
+| `release` | 打包發佈用的 `target/release/Kobo-Management-<版本>-macos-arm64.zip`（只在 Apple 晶片的 Mac 上跑）：.app 以 `ditto -c -k --norsrc --noextattr --keepParent` 壓縮，不含第三方轉檔工具；執行檔裡的 repo 路徑換成 `.`、家目錄換成 `~`，還留有 repo 路徑、家目錄或使用者名稱時不壓縮，壓縮後確認 zip 裡只有 `kobo`、`Info.plist`、`AppIcon.icns` |
 | `kobo -- <子命令>` | 執行命令列版（參數接在 `--` 後面），有改動會先重新編譯 |
 | `fmt` | 格式化 Rust |
 | `check` | commit 前跑的全部檢查：格式、LFS 大檔、密鑰（betterleaks）、資料夾規模（sloc-guard）、clippy、測試、cargo-deny、cargo-machete |
@@ -38,7 +43,7 @@ mise run blackbox -- --update-golden  # 唯讀子命令的輸出有意改變時�
 1. 從最新的 `master` 開分支，一個主題一支 PR；commit 訊息寫清楚「為什麼」，尤其是實測出來的 Kobo／FAT 行為。
 2. 推之前本機跑 `mise run check`，必須全過；改到命令列的行為（輸出、寫入、錯誤訊息）另外跑 `mise run blackbox`。
 3. 開 PR（範本在 `.github/PULL_REQUEST_TEMPLATE.md`）：寫出動機、改了什麼、怎麼驗證；改到畫面時附深淺色截圖。
-   CI（`.github/workflows/ci.yml`，macOS）跑跟本機相同的 `check` 與 `blackbox`。
+   CI（`.github/workflows/ci.yml`，macOS）跑跟本機相同的 `check` 與 `blackbox`；裡面的 action 釘 commit SHA，Dependabot（`.github/dependabot.yml`）每週開 PR 更新。
 4. 測試資料一律合成，**不要把真機的書名、書櫃名、序號、帳號、設定檔內容放進 repo**（含 issue、PR 描述與截圖）。
 
 ## 假 Kobo 與黑箱驗證

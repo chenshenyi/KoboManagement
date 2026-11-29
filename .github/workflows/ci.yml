@@ -1,6 +1,6 @@
 # 每個 PR 與推到 master 時，在 macOS 上跑跟本機 commit 前一樣的檢查（mise run check）與黑箱驗證（mise run blackbox）。
 # 工具一律由 mise 依 .config/mise/config.toml 安裝；只略過打包 .app 用的 cargo-bundle、resvg（CI 不打包）。
-# 第三方 action 釘 commit SHA（tag 可以被改指向），後面註解對應的版本；升級時 SHA 與註解一起改。
+# 第三方 action 釘 commit SHA（tag 可以被改指向），後面註解對應的版本，升級時 SHA 與註解一起改；由 Dependabot（.github/dependabot.yml）每週開 PR。
 name: CI
 
 on:
