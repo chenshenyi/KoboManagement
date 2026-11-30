@@ -31,8 +31,8 @@ Kobo 以 USB 連線、掛載在 `/Volumes/KOBOeReader` 時使用，會直接改�
 4. **Lint 只能更嚴**：`Cargo.toml` 的 `[lints]` 與 `.config/clippy.toml` 不放寬；例外用最小範圍的 `#[expect(..., reason = "...")]`，不寫 `#[allow]`。
 5. **本機資訊不進 git**：本機路徑、帳號、只在某台機器成立的做法不寫進任何進 git 的檔案（`.claude/rules/repo/local-knowledge.md`）。
 6. **二進位素材走 Git LFS**（`.gitattributes`）；SVG 是文字，照一般檔案。
-7. **外部工具放 mise 的 `[tools]` 固定版本**（kaf-cli 走 github backend、OpenCC 走 pipx backend；給開發與測試用），以子行程呼叫（`import/converters.rs`）；
-   不把執行檔放進 repo 或 .app，執行時在 `PATH` 與 Homebrew 的位置找（`find_tools`），找不到只停用需要它的轉檔，`require_tool` 的提示寫安裝方式（`Tool::install_hint`）。
+7. **外部工具放 mise 的 `[tools]` 固定版本**（kaf-cli、kepubify 走 github backend、OpenCC 走 pipx backend；給開發與測試用），以子行程呼叫（`import/converters.rs`）；
+   不把執行檔放進 repo 或 .app，執行時在 `PATH`、Homebrew 與 mise 的 `latest` 位置找（`import::tools::find_tools`），找不到只停用需要它的轉檔，`require_tool` 的提示寫安裝方式（`Tool::install_hint`）。
    OpenCC 不換成純 Rust 的 ferrous-opencc：斷詞跟官方不同（見 `converters.rs` 開頭）。
 8. **所有功能都要做進視窗**：GUI 只做輸入與確認，邏輯呼叫跟 CLI 相同的函式，不要在 `src/gui/` 另寫一份；
    CLI 保留給腳本與比對輸出用。
@@ -112,5 +112,7 @@ Rust 的細則在 `.claude/rules/code/`（碰到 `.rs`、`.slint` 自動載入�
   都是 true（內建磁碟的 `/` 都是 false）；路徑不是掛載點（子資料夾、一般資料夾）時結束碼 1、原因在 plist 的 `ErrorMessage`
   （`Could not find disk: …`）。有程式開著檔案時 `diskutil eject` 結束碼 1，訊息含 `dissented by PID … (程式)`；
   只是 shell 的工作目錄停在磁碟裡不會擋住退出（`device/eject.rs`）。
-- 從 Finder 開 `.app` 時 PATH 只有系統目錄，找不到 mise 或 Homebrew 裝的 opencc、kaf-cli；`converters::find_tools` 在 PATH 之後
-  補上 Homebrew 的 `/opt/homebrew/bin`、`/usr/local/bin`（不再把建置機器的工具目錄編進執行檔）。
+- 從 Finder 開 `.app` 時 PATH 只有系統目錄，找不到 mise 或 Homebrew 裝的 opencc、kaf-cli、kepubify；`import::tools::find_tools` 在 PATH 之後
+  補上 Homebrew 的 `/opt/homebrew/bin`、`/usr/local/bin`，最後是 mise 安裝目錄裡的 `latest` 連結（`<mise 資料目錄>/installs/<工具>/latest/…`，
+  mise 安裝時自動建立、指向最新裝的版本；2026-11-29 實測 pipx、github backend 都有）。不把建置機器的工具目錄編進執行檔；
+  代價是 app 用這台電腦上最新裝的版本，不一定是 `[tools]` 固定的那個。

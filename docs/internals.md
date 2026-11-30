@@ -52,7 +52,7 @@
 2. 用 [OpenCC](https://github.com/BYVoid/OpenCC) 的 `s2twp` 轉成繁體、台灣用字與慣用詞（软件 → 軟體、鼠标 → 滑鼠）；書名也一起轉
 3. 用 [kaf-cli](https://github.com/ystyle/kaf-cli) 做成 epub（自動切章節）
 
-有安裝 [kepubify](https://github.com/pgaskin/kepubify) 時，epub（含 txt 轉出來的）會再轉成 kepub。轉檔工具（OpenCC、kaf-cli、kepubify）執行時才在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找；txt 要用的工具找不到時整批不匯入、說明怎麼安裝，沒有 kepubify 時 epub 直接複製。
+有安裝 [kepubify](https://github.com/pgaskin/kepubify) 時，epub（含 txt 轉出來的）會再轉成 kepub。轉檔工具（OpenCC、kaf-cli、kepubify）執行時才依序在 `PATH`、Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）與 mise 安裝目錄裡的 `latest` 找（`import::tools`）；txt 要用的工具找不到時整批不匯入、說明怎麼安裝，沒有 kepubify 時 epub 直接複製。
 txt 可以另外指定封面圖（JPEG、PNG，kaf-cli 的 `-cover`）：放進新產生的 epub，不算改既有書檔。
 匯入後退出 USB 讓 Kobo 匯入，重新連線後到「整理」頁歸櫃。
 
