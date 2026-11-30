@@ -5,7 +5,7 @@
 
 ## 環境
 
-所有工具（Rust、kaf-cli、OpenCC、檢查與打包工具）都由 [mise](https://mise.jdx.dev/) 依 `.config/mise/config.toml` 固定版本安裝，不需要另外裝：
+所有工具（Rust、kaf-cli、kepubify、OpenCC、檢查與打包工具）都由 [mise](https://mise.jdx.dev/) 依 `.config/mise/config.toml` 固定版本安裝，不需要另外裝：
 
 ```bash
 mise trust          # 第一次 clone 後信任這個 repo 的 mise 設定
@@ -15,7 +15,7 @@ mise install        # 安裝 [tools]；postinstall 會把 git hooks 指到 .conf
 **注意**：`mise install` 會執行 `git config core.hooksPath .config/git/hooks`（commit 前擋下沒走 Git LFS 的大檔與密鑰、push 時上傳 LFS 物件）。
 不想要 repo 的 hooks 時，裝完後 `git config --unset core.hooksPath`。個人的 mise 覆寫寫在 gitignored 的 `*.local.toml`。
 
-mise 裝的 kaf-cli、OpenCC 給測試與從終端機跑的命令列版用。程式執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找轉檔工具，
+mise 裝的 kaf-cli、kepubify、OpenCC 給測試與從終端機跑的命令列版用。程式執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找轉檔工具，
 不把建置那台電腦的路徑編進執行檔（`import::converters::find_tools`）；從 Finder 開的 .app 的 `PATH` 只有系統目錄、沒有 mise 的工具，
 要測 .app 的 txt 匯入時照 README「安裝」的方式另外裝。
 

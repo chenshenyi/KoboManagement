@@ -7,9 +7,11 @@
 """
 
 import base64
+import io
 import sqlite3
 import struct
 import sys
+import zipfile
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -259,6 +261,30 @@ def placeholder(relative: str) -> bytes:
     return f"fixture:{relative}\n".encode(ENCODING)
 
 
+def epub_bytes(title: str) -> bytes:
+    """最小但合法的 EPUB 3（mimetype、container、OPF、一頁內文）；匯入時 kepubify 要真的打得開"""
+    container = (
+        '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">'
+        '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
+        "</rootfiles></container>"
+    )
+    opf = (
+        '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
+        f'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:fixture</dc:identifier>'
+        f"<dc:title>{title}</dc:title><dc:language>zh-TW</dc:language></metadata>"
+        '<manifest><item id="t" href="text.xhtml" media-type="application/xhtml+xml"/></manifest>'
+        '<spine><itemref idref="t"/></spine></package>'
+    )
+    text = f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><p>{title}的內文。</p></body></html>'
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        archive.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr("OEBPS/text.xhtml", text, compress_type=zipfile.ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
 def font_bytes(family: str, subfamily: str, weight: int, italic: bool) -> bytes:
     """最小的 TrueType 字型：只有 head、hhea、maxp、name、OS/2（夠讀家族名稱、粗細與斜體，沒有字形）"""
     names = {1: family, 2: subfamily, 4: f"{family} {subfamily}", 6: f"{family}-{subfamily}".replace(" ", "")}
@@ -377,7 +403,7 @@ def build(root: Path) -> Fixture:
     write_file(fixture.sources / GB18030_NAME, SIMPLIFIED_TEXT.encode("gb18030"))
     write_file(fixture.sources / BIG5_NAME, TRADITIONAL_TEXT.encode("big5"))
     write_file(fixture.sources / UNDECODABLE_NAME, UNDECODABLE_BYTES)
-    write_file(fixture.sources / SOURCE_EPUB_NAME, placeholder(SOURCE_EPUB_NAME))
+    write_file(fixture.sources / SOURCE_EPUB_NAME, epub_bytes(Path(SOURCE_EPUB_NAME).stem))
     write_file(fixture.sources / SOURCE_PDF_NAME, placeholder(SOURCE_PDF_NAME))
     return fixture
 

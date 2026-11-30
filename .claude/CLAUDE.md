@@ -31,7 +31,7 @@ Kobo 以 USB 連線、掛載在 `/Volumes/KOBOeReader` 時使用，會直接改�
 4. **Lint 只能更嚴**：`Cargo.toml` 的 `[lints]` 與 `.config/clippy.toml` 不放寬；例外用最小範圍的 `#[expect(..., reason = "...")]`，不寫 `#[allow]`。
 5. **本機資訊不進 git**：本機路徑、帳號、只在某台機器成立的做法不寫進任何進 git 的檔案（`.claude/rules/repo/local-knowledge.md`）。
 6. **二進位素材走 Git LFS**（`.gitattributes`）；SVG 是文字，照一般檔案。
-7. **外部工具放 mise 的 `[tools]` 固定版本**（kaf-cli 走 github backend、OpenCC 走 pipx backend；給開發與測試用），以子行程呼叫（`import/converters.rs`）；
+7. **外部工具放 mise 的 `[tools]` 固定版本**（kaf-cli、kepubify 走 github backend、OpenCC 走 pipx backend；給開發與測試用），以子行程呼叫（`import/converters.rs`）；
    不把執行檔放進 repo 或 .app，執行時在 `PATH` 與 Homebrew 的位置找（`find_tools`），找不到只停用需要它的轉檔，`require_tool` 的提示寫安裝方式（`Tool::install_hint`）。
    OpenCC 不換成純 Rust 的 ferrous-opencc：斷詞跟官方不同（見 `converters.rs` 開頭）。
 8. **所有功能都要做進視窗**：GUI 只做輸入與確認，邏輯呼叫跟 CLI 相同的函式，不要在 `src/gui/` 另寫一份；

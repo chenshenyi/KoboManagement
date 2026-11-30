@@ -94,7 +94,7 @@ mise run package      # 安裝工具、打包成「Kobo 管理.app」並放進 ~
 ```
 
 之後從 Launchpad 或 Spotlight 開「Kobo 管理」。更新程式（`git pull`）後再跑一次 `mise run package`。
-mise 也會裝 OpenCC 與 kaf-cli，但那是給開發與測試用的、只在這個資料夾裡有效；從 Finder 開的 app 要用上面表格的方式安裝。
+mise 也會裝 OpenCC、kaf-cli 與 kepubify，但那是給開發與測試用的、只在這個資料夾裡有效；從 Finder 開的 app 要用上面表格的方式安裝。
 
 > **注意**：mise 安裝工具時會把這個 clone 的 git hooks 指到 `.config/git/hooks`（`git config core.hooksPath`；commit 前檢查大檔與密鑰、push 時上傳 Git LFS 物件）。
 > 只用不 commit 的話沒有影響；不想要可以在安裝後執行 `git config --unset core.hooksPath`。

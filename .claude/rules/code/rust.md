@@ -16,7 +16,7 @@ paths:
 - **lint 設定在 `Cargo.toml` 的 `[lints]` 與 `.config/clippy.toml`**（all／pedantic／nursery 與禁止 panic 的寫法，全部 deny），細節與例外寫法見 `lints.md`。
 - `unsafe_code = "deny"`：自己的程式碼不寫 `unsafe`。
 - **重構要證明輸出不變**：用 `git worktree` 或 `git show` 取出改前版本編譯，對同一批輸入跑新舊兩版，stdout、stderr、exit code 逐位元組比對（`cmp`）。有寫入的指令在裝置資料庫的複本上跑（`--volume` 指向複本、`HOME` 與四個 `XDG_*` 指到暫存目錄，備份才不會進真正的 `~/.local/share/kobo-management/backups`），比資料庫內容與檔案清單。比對資料放 `build/`（gitignored）。有意的行為差異寫在 commit 訊息。
-- 依賴固定在 `Cargo.lock`（commit 進 repo），新增依賴要寫一行註解說明用途。外部指令（kaf-cli、OpenCC）放 mise 的 `[tools]`、以子行程呼叫；`mise run deny` 會擋掉沒維護或授權不符的依賴（例：chrono 被標記沒人維護，改用 jiff）。
+- 依賴固定在 `Cargo.lock`（commit 進 repo），新增依賴要寫一行註解說明用途。外部指令（kaf-cli、kepubify、OpenCC）放 mise 的 `[tools]`、以子行程呼叫；`mise run deny` 會擋掉沒維護或授權不符的依賴（例：chrono 被標記沒人維護，改用 jiff）。
 
 ## 2. 錯誤模型
 
