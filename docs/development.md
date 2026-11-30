@@ -15,9 +15,10 @@ mise install        # 安裝 [tools]；postinstall 會把 git hooks 指到 .conf
 **注意**：`mise install` 會執行 `git config core.hooksPath .config/git/hooks`（commit 前擋下沒走 Git LFS 的大檔與密鑰、push 時上傳 LFS 物件）。
 不想要 repo 的 hooks 時，裝完後 `git config --unset core.hooksPath`。個人的 mise 覆寫寫在 gitignored 的 `*.local.toml`。
 
-mise 裝的 kaf-cli、kepubify、OpenCC 給測試與從終端機跑的命令列版用。程式執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找轉檔工具，
-不把建置那台電腦的路徑編進執行檔（`import::converters::find_tools`）；從 Finder 開的 .app 的 `PATH` 只有系統目錄、沒有 mise 的工具，
-要測 .app 的 txt 匯入時照 README「安裝」的方式另外裝。
+mise 裝的 kaf-cli、kepubify、OpenCC 給測試與從終端機跑的命令列版用。程式執行時依序在 `PATH`、Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）
+與 mise 安裝目錄裡的 `latest`（`<mise 資料目錄>/installs/<工具>/latest/…`，資料目錄照 mise 的規則：`MISE_DATA_DIR`、`$XDG_DATA_HOME/mise`、`~/.local/share/mise`）找轉檔工具，
+不把建置那台電腦的路徑編進執行檔（`import::tools::find_tools`）；所以從 Finder 開的 .app 也用得到 mise 裝的工具。
+`latest` 指向這台電腦上最新裝的版本，不一定是 `[tools]` 固定的那個；`[tools]` 的 backend 或工具名稱改了，`Tool::mise_latest` 要一起改。
 
 ## mise 任務
 

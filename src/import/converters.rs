@@ -3,8 +3,7 @@
 //! `OpenCC` 用官方 `opencc` 指令而不是純 Rust 的實作：2026-11-23 比對過 ferrous-opencc 0.4.0，
 //! 單一詞條全部一致，但連續文字約一成的行斷詞不同（例：「小丑跳梁」被轉成「小醜跳樑」）。
 
-use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io::{self, Write as _};
@@ -50,35 +49,6 @@ impl fmt::Display for TextEncoding {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tool {
-    OpenCc,
-    KafCli,
-    Kepubify,
-}
-
-impl Tool {
-    pub const fn command(self) -> &'static str {
-        match self {
-            Self::OpenCc => "opencc",
-            Self::KafCli => "kaf-cli",
-            Self::Kepubify => "kepubify",
-        }
-    }
-
-    /// 沒裝時怎麼安裝；kaf-cli 沒有 Homebrew 套件，從 GitHub 下載執行檔
-    pub const fn install_hint(self) -> &'static str {
-        match self {
-            Self::OpenCc => "brew install opencc",
-            Self::KafCli => {
-                "從 https://github.com/ystyle/kaf-cli/releases 下載 darwin_arm64 版，解壓後把 kaf-cli 放進 /opt/homebrew/bin\
-                 （沒有這個資料夾時放進 /usr/local/bin；只用命令列版時放在 PATH 上任一資料夾也可以）"
-            }
-            Self::Kepubify => "brew install kepubify",
-        }
-    }
-}
-
 /// 簡轉繁（台灣用字與慣用詞，例：软件 → 軟體）
 const OPENCC_CONFIG: &str = "s2twp";
 const KAF_OUTPUT_STEM: &str = "book";
@@ -96,14 +66,6 @@ const DOUBLE_BYTE_CANDIDATES: [TextEncoding; 2] = [TextEncoding::Gb18030, TextEn
 pub struct DecodedText {
     pub text: String,
     pub encoding: TextEncoding,
-}
-
-/// PATH 上找得到的轉檔工具；None 表示沒有安裝
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tools {
-    pub opencc: Option<PathBuf>,
-    pub kaf_cli: Option<PathBuf>,
-    pub kepubify: Option<PathBuf>,
 }
 
 pub fn common_character_count(text: &str) -> usize {
@@ -168,41 +130,6 @@ pub fn decode_text(data: &[u8], encoding: TextEncoding) -> Result<DecodedText, S
 /// 不論原始編碼，一律轉成不帶 BOM 的 UTF-8
 pub fn to_utf8(data: &[u8], encoding: TextEncoding) -> Result<Vec<u8>, String> {
     decode_text(data, encoding).map(|decoded| decoded.text.into_bytes())
-}
-
-/// Homebrew 的安裝位置（Apple 晶片、Intel）：從 Finder 開的 .app 的 PATH 只有系統目錄，要自己補上
-const COMMON_TOOL_DIRECTORIES: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
-
-/// 找工具的目錄：PATH 的每一段，再接 Homebrew 的位置
-fn search_path(path: Option<&OsStr>) -> OsString {
-    let directories = path.map(env::split_paths).into_iter().flatten();
-    let common = COMMON_TOOL_DIRECTORIES.iter().map(PathBuf::from);
-    env::join_paths(directories.chain(common)).unwrap_or_default()
-}
-
-fn find_tool_in(tool: Tool, search: &OsStr) -> Option<PathBuf> {
-    which::which_in(tool.command(), Some(search), Path::new("/")).ok()
-}
-
-/// 執行時在 PATH 與 Homebrew 的位置找；找不到的工具是 None（只停用需要它的轉檔）
-pub fn find_tools() -> Tools {
-    let search = search_path(env::var_os("PATH").as_deref());
-    Tools {
-        opencc: find_tool_in(Tool::OpenCc, &search),
-        kaf_cli: find_tool_in(Tool::KafCli, &search),
-        kepubify: find_tool_in(Tool::Kepubify, &search),
-    }
-}
-
-pub fn require_tool(path: Option<&Path>, tool: Tool) -> Outcome<&Path> {
-    path.ok_or_else(|| {
-        Problem::Fatal(format!(
-            "找不到 {}，txt 轉 epub 需要它（其他格式用不到，先拿掉 txt 就能匯入）。安裝方式：{}。裝好後再試一次（找的位置：PATH、{}）。",
-            tool.command(),
-            tool.install_hint(),
-            COMMON_TOOL_DIRECTORIES.join("、"),
-        ))
-    })
 }
 
 fn tool_name(program: &Path) -> String {
@@ -372,44 +299,5 @@ mod tests {
         assert!(
             to_utf8(&encode(SIMPLIFIED, GB18030), TextEncoding::Utf8).is_err_and(|error| error.contains("utf-8-sig"))
         );
-    }
-
-    #[test]
-    fn missing_tool_explains_how_to_install() {
-        for (tool, hint) in
-            [(Tool::OpenCc, "brew install opencc"), (Tool::KafCli, "github.com/ystyle/kaf-cli/releases")]
-        {
-            let message = require_tool(None, tool).err().map_or_else(String::new, |problem| problem.to_string());
-            assert!(message.contains(tool.command()) && message.contains(hint), "{tool:?}：{message}");
-            assert!(message.contains("/opt/homebrew/bin"), "{tool:?}：{message}");
-        }
-    }
-
-    /// 從 Finder 開的 .app 的 PATH 沒有 Homebrew：PATH 之後一定接上 Homebrew 的位置
-    #[test]
-    fn search_path_appends_homebrew_after_path() {
-        let joined = |directories: &[&str]| env::join_paths(directories).unwrap();
-        assert_eq!(
-            search_path(Some(&joined(&["/usr/bin", "/bin"]))),
-            joined(&["/usr/bin", "/bin", "/opt/homebrew/bin", "/usr/local/bin"])
-        );
-        assert_eq!(search_path(None), joined(&["/opt/homebrew/bin", "/usr/local/bin"]));
-    }
-
-    #[test]
-    fn tools_are_found_only_where_an_executable_exists() {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        let installed = tempfile::tempdir().unwrap();
-        let empty = tempfile::tempdir().unwrap();
-        let program = installed.path().join("kepubify");
-        fs::write(&program, "#!/bin/sh\n").unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-        let search = env::join_paths([empty.path(), installed.path()]).unwrap();
-        assert_eq!(find_tool_in(Tool::Kepubify, &search), Some(program.clone()), "找得到");
-        assert_eq!(find_tool_in(Tool::OpenCc, &search), None, "沒裝的工具");
-        assert_eq!(find_tool_in(Tool::Kepubify, empty.path().as_os_str()), None, "目錄裡沒有");
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(find_tool_in(Tool::Kepubify, &search), None, "沒有執行權限的不算");
     }
 }

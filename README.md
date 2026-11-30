@@ -79,7 +79,7 @@ app 本身不含轉檔工具（各自有自己的授權），**只有匯入 txt 
 | txt 轉繁體 epub（必要） | [kaf-cli](https://github.com/ystyle/kaf-cli) | 沒有 Homebrew 套件：從 [Releases](https://github.com/ystyle/kaf-cli/releases) 下載檔名像 `kaf-cli_v1.3.16_darwin_arm64.zip` 的檔案（本專案用 1.3.16 建置與測試；其他版本對照檔名裡的版本與 `darwin_arm64`），解壓後把 `kaf-cli` 放進 `/opt/homebrew/bin`（沒有這個資料夾時放進 `/usr/local/bin`），再對它執行 `xattr -d com.apple.quarantine` |
 | epub 轉 kepub（選用，排版與翻頁較好） | [kepubify](https://github.com/pgaskin/kepubify) | `brew install kepubify` |
 
-app 執行時在 `PATH` 與 Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）找這些工具；從 Finder 開的 app 也找得到。
+app 執行時依序在 `PATH`、Homebrew 的位置（`/opt/homebrew/bin`、`/usr/local/bin`）與 mise 安裝的最新版找這些工具；從 Finder 開的 app 也找得到。
 沒裝時匯入 txt 會說明缺哪個、怎麼裝；沒有 kepubify 時 epub 直接複製。
 
 ### 從原始碼建置
@@ -94,7 +94,7 @@ mise run package      # 安裝工具、打包成「Kobo 管理.app」並放進 ~
 ```
 
 之後從 Launchpad 或 Spotlight 開「Kobo 管理」。更新程式（`git pull`）後再跑一次 `mise run package`。
-mise 也會裝 OpenCC、kaf-cli 與 kepubify，但那是給開發與測試用的、只在這個資料夾裡有效；從 Finder 開的 app 要用上面表格的方式安裝。
+mise 也會裝 OpenCC、kaf-cli 與 kepubify；從 Finder 開的 app 也找得到（用 mise 安裝目錄裡的 `latest`，mise 升級工具後不必重新打包），不必再照上面的表格另外裝。
 
 > **注意**：mise 安裝工具時會把這個 clone 的 git hooks 指到 `.config/git/hooks`（`git config core.hooksPath`；commit 前檢查大檔與密鑰、push 時上傳 Git LFS 物件）。
 > 只用不 commit 的話沒有影響；不想要可以在安裝後執行 `git config --unset core.hooksPath`。

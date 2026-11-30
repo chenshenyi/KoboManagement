@@ -2,6 +2,7 @@
 
 pub mod converters;
 pub mod pending;
+pub mod tools;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -13,10 +14,10 @@ use crate::device::info::device_serial;
 use crate::device::layout::{BOOKS_DIR, HIDDEN_PREFIX, posix_stem, posix_suffix, relative_path};
 use crate::device::library::Library;
 use crate::import::converters::{
-    TextEncoding, Tool, Tools, convert_file_to_traditional, decode_text, find_tools, install_epub, require_tool,
-    to_traditional, to_utf8, txt_to_epub,
+    TextEncoding, convert_file_to_traditional, decode_text, install_epub, to_traditional, to_utf8, txt_to_epub,
 };
 use crate::import::pending::{BookInfo, content_id_of, load, pending_path, remember};
+use crate::import::tools::{Tool, Tools, find_tools, require_tool};
 use crate::maintenance::junk::walk_files;
 use crate::problem::{Outcome, Problem};
 
