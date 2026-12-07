@@ -10,8 +10,16 @@ use serde_json::{Map, Value};
 pub const METADATA_FILE: &str = ".metadata.json";
 pub const READING_STATES_DIR: &str = ".reading-states";
 pub const THUMBNAILS_DIR: &str = ".thumbnail-previews";
+pub const EPOCH_FILE: &str = ".fat32-epoch";
 /// 手寫筆跡圖層（Plato 擴充版，`<書的資料夾>/.ink/<檔名>.json`）
 pub const INK_DIR: &str = ".ink";
+
+/// Plato 給書的識別碼：檔案修改時間（距 `.fat32-epoch` 修改時間的秒數）左旋 32 位元，再跟檔案大小做 XOR，
+/// 寫成 16 位大寫十六進位。用相對時間是因為 FAT 存的是沒有時區的當地時間，Mac 與 Kobo 解讀的時區可能不同，
+/// 兩個時間相減就抵消了（`fingerprint` in Plato 的 `helpers.rs`）
+pub fn fingerprint(seconds_since_epoch: u64, size: u64) -> String {
+    format!("{:016X}", seconds_since_epoch.rotate_left(32) ^ size)
+}
 
 /// 一本書（只讀的檢視；改動透過 [`Database`] 的方法）
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -119,6 +127,21 @@ impl Database {
         }
     }
 
+    /// 書檔換過（識別碼跟著變）之後，把資料搬到新的識別碼、更新檔案大小，位置不變；
+    /// 不這樣做的話 Plato 會當成同路徑的新檔，重新從書檔讀書籍資料、蓋掉改過的標題等
+    pub fn rekey(&mut self, id: &str, new_id: &str, size: u64) -> Result<(), String> {
+        if self.entries.contains_key(new_id) {
+            return Err(format!("書庫裡已經有 {new_id}"));
+        }
+        let index = self.entries.get_index_of(id).ok_or_else(|| format!("書庫裡沒有 {id}"))?;
+        let mut entry = self.entries.shift_remove(id).ok_or_else(|| format!("書庫裡沒有 {id}"))?;
+        if let Some(file) = entry.get_mut("file").and_then(Value::as_object_mut) {
+            file.insert("size".to_owned(), Value::from(size));
+        }
+        self.entries.shift_insert(index, new_id.to_owned(), entry);
+        Ok(())
+    }
+
     /// 刪掉一本書的資料，其他書的順序不變；回傳刪掉的資料
     pub fn remove(&mut self, id: &str) -> Option<Value> {
         self.entries.shift_remove(id)
@@ -143,6 +166,26 @@ mod tests {
     "added": "2026-11-02 09:00:00"
   }
 }"#;
+
+    #[test]
+    fn fingerprint_matches_plato() {
+        // Plato：(秒數).rotate_left(32) ^ 大小，16 位大寫十六進位
+        assert_eq!(fingerprint(1, 2), "0000000100000002");
+        assert_eq!(fingerprint(0x1234, 0xABCD), "000012340000ABCD");
+    }
+
+    #[test]
+    fn rekeying_keeps_position_and_fields() {
+        let mut database = Database::parse(SAMPLE.as_bytes()).unwrap();
+        database.rekey("00000000000000AA", "00000000000000CC", 77).unwrap();
+        let books = database.books();
+        assert_eq!(
+            (books[0].id.as_str(), books[0].title.as_str(), books[0].size),
+            ("00000000000000CC", "星海旅人", 77)
+        );
+        assert!(database.rekey("00000000000000CC", "00000000000000BB", 1).unwrap_err().contains("已經有"));
+        assert!(database.rekey("FFFF", "EEEE", 1).unwrap_err().contains("沒有"));
+    }
 
     #[test]
     fn reads_books_in_order() {

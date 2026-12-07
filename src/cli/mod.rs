@@ -161,27 +161,8 @@ enum RawCommand {
         #[command(subcommand)]
         command: ShelfCommand,
     },
-    /// 依分類列出 Plato 書庫裡的每一本書與閱讀狀態
-    Books {
-        #[command(flatten)]
-        volume: VolumeOption,
-        /// 只列出沒有分類的書
-        #[arg(long)]
-        unshelved: bool,
-        /// 改成輸出 CSV（進度是 0–100 的數字）
-        #[arg(long, conflicts_with = "unshelved")]
-        csv: bool,
-    },
-    /// 刪除書：書檔、Plato 的書庫資料、閱讀紀錄、縮圖與手寫筆跡圖層（直接刪除，不留副本；預設 dry-run）
-    Delete {
-        #[command(flatten)]
-        volume: VolumeOption,
-        #[command(flatten)]
-        apply: ApplyOption,
-        /// 要刪的書：識別碼、路徑、檔名或標題
-        #[arg(required = true)]
-        books: Vec<String>,
-    },
+    #[command(flatten)]
+    Plato(plato::PlatoCommand),
     /// 改書在 Kobo 書庫顯示的標題，不改檔名（預設 dry-run）
     Rename {
         #[command(flatten)]
@@ -299,8 +280,7 @@ impl RawCommand {
             Self::Shelves { .. } => "shelves",
             Self::Diff { .. } => "diff",
             Self::Shelf { .. } => "shelf",
-            Self::Books { .. } => "books",
-            Self::Delete { .. } => "delete",
+            Self::Plato(command) => command.name(),
             Self::Rename { .. } => "rename",
             Self::RenameBatch(_) => "rename-batch",
             Self::Move { .. } => "move",
@@ -336,8 +316,7 @@ pub enum Args {
     Shelves { volume: PathBuf },
     Diff { volume: PathBuf },
     Shelf { volume: PathBuf, edit: ShelfEdit, apply: bool },
-    Books { volume: PathBuf, unshelved_only: bool, csv: bool },
-    DeleteBooks { volume: PathBuf, books: Vec<String>, apply: bool },
+    Plato(plato::PlatoArgs),
     Rename { volume: PathBuf, book: String, title: String, apply: bool },
     RenameBatch(Box<BatchArgs>),
     Move { volume: PathBuf, books: Vec<String>, shelf: String, kind: MoveKind, apply: bool },
@@ -369,12 +348,7 @@ fn convert(command: RawCommand) -> Result<Args, String> {
         RawCommand::Shelves { volume } => Args::Shelves { volume: volume.volume },
         RawCommand::Diff { volume } => Args::Diff { volume: volume.volume },
         RawCommand::Shelf { command } => shelf::convert(command),
-        RawCommand::Books { volume, unshelved, csv } => {
-            Args::Books { volume: volume.volume, unshelved_only: unshelved, csv }
-        }
-        RawCommand::Delete { volume, apply, books } => {
-            Args::DeleteBooks { volume: volume.volume, books, apply: apply.apply }
-        }
+        RawCommand::Plato(command) => Args::Plato(command.convert()),
         RawCommand::Rename { volume, apply, book, title } => {
             Args::Rename { volume: volume.volume, book, title, apply: apply.apply }
         }
@@ -445,8 +419,7 @@ pub fn run(args: &Args) -> Outcome {
         Args::Shelves { volume } => commands::shelves(volume),
         Args::Diff { volume } => snapshot::diff(volume, snapshot_saved),
         Args::Shelf { volume, edit, apply } => shelf::run(volume, edit, *apply),
-        Args::Books { volume, unshelved_only, csv } => plato::books(volume, *unshelved_only, *csv),
-        Args::DeleteBooks { volume, books, apply } => plato::delete(volume, books, *apply),
+        Args::Plato(args) => args.run(),
         Args::Rename { volume, book, title, apply } => commands::rename(volume, book, title, *apply),
         Args::RenameBatch(batch) => commands::rename_batch(batch),
         Args::Move { volume, books, shelf, kind, apply } => commands::move_books(volume, books, shelf, *kind, *apply),

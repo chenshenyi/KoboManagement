@@ -32,8 +32,8 @@ fn read_volume(args: &Args) -> Option<&Path> {
         Args::Notes(export) => &export.volume,
         Args::Delete(deletion) => &deletion.volume,
         Args::Markups(markups) => &markups.volume,
-        // Plato 的書庫（books、delete）不在原廠資料庫裡，不存原廠資料庫的快照
-        Args::Books { .. } | Args::DeleteBooks { .. } | Args::Eject { .. } | Args::Paths { .. } | Args::Gui { .. } => {
+        // Plato 的書庫（books、delete、optimize）不在原廠資料庫裡，不存原廠資料庫的快照
+        Args::Plato(_) | Args::Eject { .. } | Args::Paths { .. } | Args::Gui { .. } => {
             return None;
         }
     };

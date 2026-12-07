@@ -1,4 +1,5 @@
-//! 書檔的備份與寫入：備份在 `backups/books/<ContentID 的雜湊>/`（`paths`）（`book.txt` 記 `ContentID`），檔案都是 0600：
+//! 書檔的備份與寫入：備份在 `backups/books/<識別的雜湊>/`（`paths`）（`book.txt` 記識別：Kobo 的 `ContentID` 或 Plato 書庫裡的路徑），
+//! 檔案都是 0600，副檔名跟書檔相同（下面以 `.epub` 為例）：
 //! - `original.epub`：最初的原書檔（第一次改寫前的內容），永遠保留、不參與輪替；「還原原書檔」一律回到它。
 //!   Kobo 上的書被換成別的檔（例：Drive 重新下載）之後再改寫，那時的書檔變成新的原書檔，舊的轉成中間版本
 //! - `book-<時間>.epub`：之後每次改寫前的內容（中間版本），只留最近 [`BOOK_BACKUPS_KEPT`] 份
@@ -33,10 +34,12 @@ use crate::problem::{Outcome, Problem};
 pub const BOOKS_BACKUP_DIR: &str = "books";
 /// 中間版本留幾份（最初的原書檔另外永遠保留）
 pub const BOOK_BACKUPS_KEPT: usize = 3;
-const BOOK_NAMING: BackupNaming = BackupNaming { prefix: "book-", suffix: ".epub" };
-/// 被取代的舊原書檔：名稱不符合 `BOOK_NAMING`，不參與輪替
-const FORMER_NAMING: BackupNaming = BackupNaming { prefix: "former-original-", suffix: ".epub" };
-const ORIGINAL_FILE: &str = "original.epub";
+pub const EPUB_SUFFIX: &str = ".epub";
+pub const PDF_SUFFIX: &str = ".pdf";
+const BOOK_PREFIX: &str = "book-";
+/// 被取代的舊原書檔：名稱不符合中間版本的命名，不參與輪替
+const FORMER_PREFIX: &str = "former-original-";
+const ORIGINAL_STEM: &str = "original";
 const DIGEST_SUFFIX: &str = ".sha256";
 const WRITTEN_FILE: &str = "written.sha256";
 const BOOK_FILE: &str = "book.txt";
@@ -56,6 +59,14 @@ pub fn content_digest(content: &[u8]) -> Digest {
 }
 
 /// 小寫十六進位
+const fn book_naming(suffix: &'static str) -> BackupNaming {
+    BackupNaming { prefix: BOOK_PREFIX, suffix }
+}
+
+fn original_file(directory: &Path, suffix: &str) -> PathBuf {
+    directory.join(format!("{ORIGINAL_STEM}{suffix}"))
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -103,13 +114,13 @@ impl OriginalBackup {
     }
 }
 
-/// 這本書的原書檔備份；沒有或資料夾不是這本書的時是 None
-pub fn original_backup(directory: &Path, content_id: &str) -> Option<OriginalBackup> {
-    let path = directory.join(ORIGINAL_FILE);
+/// 這本書的原書檔備份（suffix 是書檔的副檔名，含「.」）；沒有或資料夾不是這本書的時是 None
+pub fn original_backup(directory: &Path, content_id: &str, suffix: &'static str) -> Option<OriginalBackup> {
+    let path = original_file(directory, suffix);
     if !owned_by(directory, content_id) || !path.is_file() {
         return None;
     }
-    let intermediates = intermediate_backups(directory);
+    let intermediates = intermediate_backups(directory, suffix);
     let written = read_trimmed(&directory.join(WRITTEN_FILE))
         .into_iter()
         .chain(intermediates.iter().filter_map(|backup| read_trimmed(&sidecar(backup, DIGEST_SUFFIX))))
@@ -118,13 +129,13 @@ pub fn original_backup(directory: &Path, content_id: &str) -> Option<OriginalBac
 }
 
 /// 中間版本，新的在前
-pub fn intermediate_backups(directory: &Path) -> Vec<PathBuf> {
+pub fn intermediate_backups(directory: &Path, suffix: &'static str) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(directory) else { return Vec::new() };
     let mut found: Vec<_> = entries
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            Some((backup_key(path.file_name()?.to_str()?, BOOK_NAMING)?, path))
+            Some((backup_key(path.file_name()?.to_str()?, book_naming(suffix))?, path))
         })
         .collect();
     found.sort_by(|left, right| right.0.cmp(&left.0));
@@ -137,8 +148,8 @@ fn remove_with_digest(path: &Path) {
 }
 
 /// 中間版本只留最新的幾份；刪不掉的略過
-fn rotate(directory: &Path) {
-    for path in intermediate_backups(directory).iter().skip(BOOK_BACKUPS_KEPT) {
+fn rotate(directory: &Path, suffix: &'static str) {
+    for path in intermediate_backups(directory, suffix).iter().skip(BOOK_BACKUPS_KEPT) {
         remove_with_digest(path);
     }
 }
@@ -210,6 +221,8 @@ pub struct BookWriter {
     pub backup_root: PathBuf,
     pub now: Timestamp,
     pub faults: Vec<FaultPoint>,
+    /// 書檔的副檔名（含「.」），備份用同樣的副檔名
+    pub suffix: &'static str,
 }
 
 fn current_digest(book: &Path) -> Result<Digest, String> {
@@ -236,7 +249,7 @@ impl BookWriter {
     pub fn write(&self, content_id: &str, change: Replacement<'_>) -> Outcome<PathBuf> {
         Self::preflight(change)?;
         let directory = self.prepare_directory(content_id, change)?;
-        let original = original_backup(&directory, content_id);
+        let original = original_backup(&directory, content_id, self.suffix);
         let at_original = original.as_ref().is_some_and(|original| original.is_original(change.before));
         let keeps_original =
             at_original || original.as_ref().is_some_and(|original| original.written_by_us(change.before));
@@ -276,8 +289,8 @@ impl BookWriter {
                         ))
                     })?;
                 }
-                rotate(&directory);
-                Ok(directory.join(ORIGINAL_FILE))
+                rotate(&directory, self.suffix);
+                Ok(original_file(&directory, self.suffix))
             }
             Err(Failure::Untouched(reason)) => {
                 revert_written();
@@ -316,7 +329,7 @@ impl BookWriter {
         let failed = |error: String| {
             Problem::Fatal(format!("備份書檔到 {} 失敗：{error}。{UNCHANGED}", backups_label(BOOKS_BACKUP_DIR)))
         };
-        let backup = backup_path(directory, self.now, BOOK_NAMING);
+        let backup = backup_path(directory, self.now, book_naming(self.suffix));
         copy_private(change.book, &backup).map_err(|error| failed(error.to_string()))?;
         if current_digest(&backup).map_err(failed)? != change.before {
             remove_if_exists(&backup).unwrap_or_default();
@@ -331,9 +344,10 @@ impl BookWriter {
 
     /// 這次的備份變成原書檔；原本的原書檔（Kobo 上的書被換過之前的）轉成中間版本
     fn promote(&self, directory: &Path, created: &Path) -> io::Result<()> {
-        let original = directory.join(ORIGINAL_FILE);
+        let original = original_file(directory, self.suffix);
         if original.is_file() {
-            rename_with_digest(&original, &backup_path(directory, self.now, FORMER_NAMING))?;
+            let former = BackupNaming { prefix: FORMER_PREFIX, suffix: self.suffix };
+            rename_with_digest(&original, &backup_path(directory, self.now, former))?;
         }
         rename_with_digest(created, &original)
     }

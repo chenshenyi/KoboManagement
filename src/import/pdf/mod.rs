@@ -30,6 +30,8 @@ use writing::{EncodedImage, OutputPage, SourceInfo, write_pdf};
 pub const SCREEN_PIXELS: (u16, u16) = (1440, 1920);
 /// 寫到一半的輸出檔：以「.」開頭，Kobo 不會匯入
 const PARTIAL_SUFFIX: &str = ".part";
+/// 最佳化過的 PDF 目錄裡的鍵（`writing` 寫出）
+const OPTIMIZED_MARKER: &[u8] = b"/KoboManagement";
 
 /// 最佳化的結果，印在匯入結果裡
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +46,7 @@ fn load_error(source: &Path, error: LoadPdfError) -> Problem {
         LoadPdfError::Decryption(_) => "有加密或密碼保護，不能最佳化",
         LoadPdfError::Invalid => "讀不懂這個 PDF，不能最佳化",
     };
-    Problem::Fatal(format!("{}：{reason}（不勾「PDF 最佳化」就會照原樣複製）", source.display()))
+    Problem::Fatal(format!("{}：{reason}", source.display()))
 }
 
 fn open(data: &PdfData, source: &Path) -> Outcome<Pdf> {
@@ -101,10 +103,26 @@ fn output_pixels(width: f64, height: f64) -> (u16, u16) {
     (round_to(width * scale, screen_width).max(1), round_to(height * scale, screen_height).max(1))
 }
 
-/// 讀 source、寫到 destination（先寫成同資料夾的隱藏暫存檔再改名，Kobo 不會匯入寫到一半的檔）
+/// 匯入時的最佳化：讀 source、寫到 destination（先寫成同資料夾的隱藏暫存檔再改名，Kobo 不會匯入寫到一半的檔）
 pub fn optimize_pdf(source: &Path, destination: &Path) -> Outcome<OptimizedPdf> {
     let failed = |step: &str, error: io::Error| Problem::Fatal(format!("{step} 失敗：{error}"));
     let bytes = fs::read(source).map_err(|error| failed(&format!("讀取 {}", source.display()), error))?;
+    let (output, optimized) = optimize_pdf_bytes(bytes, source).map_err(|problem| match problem {
+        Problem::Fatal(message) => Problem::Fatal(format!("{message}（不勾「PDF 最佳化」就會照原樣複製）")),
+        other @ (Problem::Usage(_) | Problem::Refused(_) | Problem::Restored(_) | Problem::RestoreFailed(_)) => other,
+    })?;
+    write_atomically(destination, &output)
+        .map_err(|error| failed(&format!("寫入 {}", destination.display()), error))?;
+    Ok(optimized)
+}
+
+/// 是這個工具最佳化過的 PDF（目錄有 `/KoboManagement`；目錄一律不壓縮寫出，直接找位元組就好）
+pub fn is_optimized(bytes: &[u8]) -> bool {
+    bytes.windows(OPTIMIZED_MARKER.len()).any(|window| window == OPTIMIZED_MARKER)
+}
+
+/// 最佳化 bytes（原檔的內容，source 只用在訊息裡），回傳輸出的內容
+pub fn optimize_pdf_bytes(bytes: Vec<u8>, source: &Path) -> Outcome<(Vec<u8>, OptimizedPdf)> {
     let sha256 = hex(&Sha256::digest(&bytes));
     let source_bytes = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let data = PdfData::from(bytes);
@@ -126,9 +144,8 @@ pub fn optimize_pdf(source: &Path, destination: &Path) -> Outcome<OptimizedPdf> 
         pages: page_count,
     };
     let output = write_pdf(&pages, &info);
-    write_atomically(destination, &output)
-        .map_err(|error| failed(&format!("寫入 {}", destination.display()), error))?;
-    Ok(OptimizedPdf { pages: page_count, source_bytes, output_bytes: u64::try_from(output.len()).unwrap_or(u64::MAX) })
+    let output_bytes = u64::try_from(output.len()).unwrap_or(u64::MAX);
+    Ok((output, OptimizedPdf { pages: page_count, source_bytes, output_bytes }))
 }
 
 fn write_atomically(destination: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -181,6 +198,7 @@ mod tests {
         let (width, height) = optimized.pages()[1].render_dimensions();
         assert!((300.0..=320.0).contains(&width) && (400.0..=420.0).contains(&height), "裁掉白邊：{width}×{height}");
         assert_eq!(fs::read_dir(directory.path().join("Books")).unwrap().count(), 1, "不留暫存檔");
+        assert!(is_optimized(&fs::read(&destination).unwrap()) && !is_optimized(b"%PDF-1.7 not optimized"));
     }
 
     #[test]

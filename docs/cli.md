@@ -10,6 +10,8 @@ mise run kobo -- clean [--apply]
 mise run kobo -- import FILE... [--shelf 名稱] [--author 作者] [--encoding auto|utf-8-sig|gb18030|big5]
                   [--title 標題] [--publisher …] [--language …] [--series 名稱 [--series-number 集數]] [--description …]
                   [--add-shelf 書櫃]... [--cover 圖片] [--optimize-pdf] [--apply]   # 書籍資料歸櫃時才寫進資料庫；--cover 只用在 txt；--optimize-pdf 見「PDF 最佳化」
+mise run kobo -- delete 書... [--apply]          # Plato 書庫：刪除書，見「刪除書（delete）」
+mise run kobo -- optimize 書... [--apply]        # Plato 書庫：直接最佳化 Kobo 上的 PDF，見「PDF 最佳化」
 mise run kobo -- rename 書 新標題 [--apply]
 mise run kobo -- rename-batch 書... --template 樣板 [--start N] [--allow-duplicates] [--save-csv 檔案.csv [--overwrite-csv]] [--apply]
 mise run kobo -- rename-batch 書... --replace 文字 --with 文字 [--leading-only] | --strip-prefix 前綴 [--apply]
@@ -40,7 +42,7 @@ mise run kobo -- gui [--tab overview|import|library|tidy|fonts|settings|notes]  
 「書」可以是相對路徑、檔名、去掉副檔名的檔名（`.kepub.epub` 整段去掉，`星河旅人.kepub.epub` 打 `星河旅人` 即可）或目前標題。
 對到多本時不會猜，會列出候選要求改用完整路徑：例如同時有 `A.epub` 與 `A.kepub.epub` 時，打 `A` 會對到 2 本。
 
-## PDF 最佳化（import --optimize-pdf）
+## PDF 最佳化（import --optimize-pdf、optimize）
 
 匯入時加 `--optimize-pdf`（視窗：匯入頁的「PDF 最佳化」）時，PDF 不直接複製，而是在 Mac 上先處理再放進 `Books/`（檔名不變），其他格式不受影響：
 
@@ -62,6 +64,24 @@ PDF 沒內嵌中日文字型時改用 macOS 內建的黑體（`STHeiti Medium.tt
 
 顯示座標的單位是點，左上為原點、向下為正，已套用原頁的 `/Rotate` 與 `CropBox`（跟 MuPDF 的頁面座標相同）。
 輸出頁的 `MediaBox` 是 `[0 0 寬 高]`、寬高等於 `Box` 的寬高，所以輸出頁上的 (u, v) 就是原頁的 (x0 + u, y0 + v)，不用縮放。
+
+### 已在 Kobo 上的書（optimize）
+
+`optimize 書...` 直接最佳化 Plato 書庫裡已有的 PDF（「書」是 Plato 的識別碼、路徑、檔名或標題），處理方式同上，只是原地換掉書檔：
+
+- 不是 PDF（結束碼 2）、已經最佳化過（目錄有 `/KoboManagement`，結束碼 2）的不做；Plato 書庫裡沒有 `.fat32-epoch` 時拒絕（先在 Kobo 上開一次 Plato）。
+- 換書檔跟 `cover set --book-file` 同一套保護：原書檔備份到 `backups/books/<plato:路徑 的雜湊>/original.pdf`（之後的中間版本 `book-<時間>.pdf`），
+  預覽後被改過就拒絕、暫存檔換回、寫後比對、失敗換回（結束碼 3／4／5）。
+- 書檔換過後 Plato 的識別碼（修改時間＋大小）會變：同一次把 `.metadata.json` 裡的資料搬到新識別碼（位置、標題、分類等不變，只更新 `file.size`），
+  閱讀紀錄改名成新識別碼、舊縮圖刪掉讓 Plato 重畫（跟 Plato 自己發現識別碼變了時一樣）。不搬的話 Plato 會當成同路徑的新檔，重新從書檔讀書籍資料、蓋掉改過的標題。
+- 手寫筆跡圖層（`.ink/<檔名>.json`）不用改：圖層記的是原檔座標，最佳化後的 PDF 每頁記著對應原檔的範圍。
+- 寫入成功才印「已最佳化」與每本的頁數、前後大小。很小的向量 PDF 轉成圖之後可能變大。
+
+## 刪除書（delete）
+
+`delete 書...` 從 Plato 書庫刪掉書：書檔、`.metadata.json` 裡的資料、閱讀紀錄（`.reading-states/<識別碼>.json`）、縮圖（`.thumbnail-previews/<識別碼>.png`）、
+手寫筆跡圖層（`.ink/<檔名>.json` 與 `.json.old`）。直接刪除、不留副本；`.metadata.json` 寫入前備份到 `backups/plato/`。
+先寫書庫資料、成功後才刪檔：書庫資料寫不進去時什麼都不刪；刪檔失敗時列出沒刪掉的檔案（結束碼 1）。
 
 ## 批次改標題（rename-batch）
 

@@ -25,8 +25,8 @@ use jiff::Timestamp;
 use self::archive::{Archive, MAX_ARCHIVE_BYTES, verify_rewrite};
 use self::package::{CoverItem, cover_items, plan_added_cover, protection};
 use self::store::{
-    BOOK_BACKUPS_KEPT, BOOKS_BACKUP_DIR, BookWriter, Digest, OriginalBackup, Replacement, book_backup_directory,
-    content_digest, original_backup,
+    BOOK_BACKUPS_KEPT, BOOKS_BACKUP_DIR, BookWriter, Digest, EPUB_SUFFIX, OriginalBackup, Replacement,
+    book_backup_directory, content_digest, original_backup,
 };
 use super::Size;
 use super::rendering::{SourceImage, encode_book_cover};
@@ -200,7 +200,12 @@ pub fn book_plan_lines(plan: &BookPlan, apply: bool) -> Vec<String> {
 
 fn writer() -> Outcome<BookWriter> {
     require_migrated()?;
-    Ok(BookWriter { backup_root: backup_directory()?, now: Timestamp::now(), faults: faults_from_environment() })
+    Ok(BookWriter {
+        backup_root: backup_directory()?,
+        now: Timestamp::now(),
+        faults: faults_from_environment(),
+        suffix: EPUB_SUFFIX,
+    })
 }
 
 /// 寫入書檔（CLI 與視窗共用）；成功時回傳備份位置
@@ -215,14 +220,15 @@ pub fn apply_book_with(writer: &BookWriter, plan: &BookPlan) -> Outcome<PathBuf>
 
 /// 可以還原的原書檔：有原書檔備份、Kobo 上的書是這個工具最近一次寫的那份。沒有備份時不讀書檔（讀書檔要算整本的雜湊）
 pub fn restorable_backup(volume: &Path, backup_root: &Path, book: &Book) -> Option<OriginalBackup> {
-    let original = original_backup(&book_backup_directory(backup_root, &book.content_id), &book.content_id)?;
+    let original =
+        original_backup(&book_backup_directory(backup_root, &book.content_id), &book.content_id, EPUB_SUFFIX)?;
     let current = digest(&book_path(volume, book).ok()?).ok()?;
     original.written_by_us(&current).then_some(original)
 }
 
 /// 有最初的原書檔備份（只看備份資料夾，不讀書檔；能不能還原要等 [`plan_book_restore`] 算過雜湊才知道）
 pub fn has_original_backup(backup_root: &Path, book: &Book) -> bool {
-    original_backup(&book_backup_directory(backup_root, &book.content_id), &book.content_id).is_some()
+    original_backup(&book_backup_directory(backup_root, &book.content_id), &book.content_id, EPUB_SUFFIX).is_some()
 }
 
 /// 還原原書檔的計畫：一律回到最初的原書檔
@@ -237,7 +243,7 @@ pub fn plan_book_restore(volume: &Path, backup_root: &Path, book: &Book) -> Outc
     let label = book_label(book);
     let path = book_path(volume, book)?;
     let directory = book_backup_directory(backup_root, &book.content_id);
-    if original_backup(&directory, &book.content_id).is_none() {
+    if original_backup(&directory, &book.content_id, EPUB_SUFFIX).is_none() {
         return Err(Problem::Fatal(format!("{label}：沒有原書檔的備份（還沒改寫過書檔）")));
     }
     let original = restorable_backup(volume, backup_root, book).ok_or_else(|| {

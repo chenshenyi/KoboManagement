@@ -8,7 +8,7 @@ use miniz_oxide::deflate::compress_to_vec;
 
 use super::archive::Archive;
 use super::package::{CoverFormat, resolve};
-use super::store::{BookWriter, book_backup_directory, intermediate_backups, original_backup};
+use super::store::{BookWriter, EPUB_SUFFIX, book_backup_directory, intermediate_backups, original_backup};
 use super::*;
 use crate::covers::rendering::load_source;
 use crate::device::database::fault::FaultPoint;
@@ -163,6 +163,7 @@ impl Setup {
             backup_root: self.backups(),
             now: "2026-11-25T05:00:00Z".parse::<Timestamp>().unwrap(),
             faults: faults.to_vec(),
+            suffix: EPUB_SUFFIX,
         }
     }
 
@@ -176,8 +177,8 @@ impl Setup {
 
     /// 最初的原書檔備份（沒有時 None）與中間版本
     fn backup_files(&self) -> (Option<PathBuf>, Vec<PathBuf>) {
-        let original = original_backup(&self.directory(), &self.book.content_id).map(|backup| backup.path);
-        (original, intermediate_backups(&self.directory()))
+        let original = original_backup(&self.directory(), &self.book.content_id, EPUB_SUFFIX).map(|backup| backup.path);
+        (original, intermediate_backups(&self.directory(), EPUB_SUFFIX))
     }
 
     /// 用另一種顏色的圖規劃（每次寫出不同的內容）

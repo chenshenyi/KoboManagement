@@ -58,8 +58,10 @@ Rust 的細則在 `.claude/rules/code/`（碰到 `.rs`、`.slint` 自動載入�
 5. Kobo 透過 Google Drive 下載的書在 `.kobo/google_drive/`；`GDriveItem` 只是 Drive 清單的快取，刪本機檔不會刪 Drive 上的檔。
 6. **txt 匯入不論原始編碼（GB18030／Big5／UTF-8 帶 BOM…）讀進來後一律存成不帶 BOM 的 UTF-8**（`converters::to_utf8`），
    之後的 OpenCC、kaf-cli 都只吃 UTF-8；新增任何寫 txt 的步驟都要走這條。
-7. **書檔只有一個例外入口會改：`covers::book`（`cover set --book-file`／書封區塊勾選「改寫書檔」）**，只換 epub／kepub 裡已宣告的封面圖（沒宣告時新增一張、OPF 只插入兩行），
+7. **書檔只有兩個例外入口會改：一個是 `covers::book`（`cover set --book-file`／書封區塊勾選「改寫書檔」）**，只換 epub／kepub 裡已宣告的封面圖（沒宣告時新增一張、OPF 只插入兩行），
    有 `encryption.xml`／`rights.xml` 一律拒絕；備份到 `backups/books/`、暫存檔換回、寫後比對、失敗換回（`covers::book::store`）。
+   另一個是 `plato::optimizing`（`optimize`：已在 Kobo 上的 PDF 直接最佳化），換檔一樣經 `BookWriter`（備份副檔名跟書檔相同），
+   換完同一次把 Plato 的書庫資料搬到新識別碼（`Database::rekey`），否則 Plato 會重新讀書籍資料、蓋掉改過的標題。
    其他功能一律不改書檔，新增會改書檔的功能要走同一套保護。
 8. **改 `Kobo eReader.conf` 一律經 `device::conf::writing::apply_conf`**（白名單裡、檔案已有的布林／整數鍵；逐行換值、其餘位元組不變、
    備份到 `backups/conf/`、暫存檔換回、寫回前比對預覽時的內容、失敗還原），不新增鍵、不重新產生整個檔案；
