@@ -266,6 +266,7 @@ impl ImportDraft {
                 .filter(|(path, _)| files.contains(path))
                 .map(|(path, cover)| (path.clone(), cover.clone()))
                 .collect(),
+            optimize_pdf: false,
         }
     }
 }

@@ -9,7 +9,7 @@ mise run kobo -- pending [--clear [--stale] [--apply]]   # 匯入時暫存的書
 mise run kobo -- clean [--apply]
 mise run kobo -- import FILE... [--shelf 名稱] [--author 作者] [--encoding auto|utf-8-sig|gb18030|big5]
                   [--title 標題] [--publisher …] [--language …] [--series 名稱 [--series-number 集數]] [--description …]
-                  [--add-shelf 書櫃]... [--cover 圖片] [--apply]   # 書籍資料歸櫃時才寫進資料庫；--cover 只用在 txt
+                  [--add-shelf 書櫃]... [--cover 圖片] [--optimize-pdf] [--apply]   # 書籍資料歸櫃時才寫進資料庫；--cover 只用在 txt；--optimize-pdf 見「PDF 最佳化」
 mise run kobo -- rename 書 新標題 [--apply]
 mise run kobo -- rename-batch 書... --template 樣板 [--start N] [--allow-duplicates] [--save-csv 檔案.csv [--overwrite-csv]] [--apply]
 mise run kobo -- rename-batch 書... --replace 文字 --with 文字 [--leading-only] | --strip-prefix 前綴 [--apply]
@@ -39,6 +39,29 @@ mise run kobo -- gui [--tab overview|import|library|tidy|fonts|settings|notes]  
 
 「書」可以是相對路徑、檔名、去掉副檔名的檔名（`.kepub.epub` 整段去掉，`星河旅人.kepub.epub` 打 `星河旅人` 即可）或目前標題。
 對到多本時不會猜，會列出候選要求改用完整路徑：例如同時有 `A.epub` 與 `A.kepub.epub` 時，打 `A` 會對到 2 本。
+
+## PDF 最佳化（import --optimize-pdf）
+
+匯入時加 `--optimize-pdf`（視窗：匯入頁的「PDF 最佳化」）時，PDF 不直接複製，而是在 Mac 上先處理再放進 `Books/`（檔名不變），其他格式不受影響：
+
+1. 用 [hayro](https://github.com/LaurenzV/hayro)（純 Rust，不用另外安裝）把每頁畫成長邊 400 像素的小圖，找出有內容的範圍（略過零星雜點）。
+2. 奇數頁、偶數頁各取多數頁的版心（四邊各取第 10／90 百分位），再跟該頁自己的內容合併，四周留 1.5% 空白：
+   內容少的頁（章節最後一頁）跟其他頁同樣縮放，滿版的封面、插圖不會被裁掉。
+3. 每頁的保留範圍等比例縮放到 Kobo Sage 的螢幕（1440×1920）內，畫成 16 階灰（4 位元，Kobo 的電子紙也是 16 階）、zlib 壓縮。
+4. 寫成每頁一張圖的 PDF：頁數、頁序不變，原檔的標題、作者照原本的位元組寫回；先寫成同資料夾、以「.」開頭的暫存檔再改名，Kobo 不會匯入寫到一半的檔。
+
+所有頁面用全部 CPU 核心平行處理。不能選字、搜尋，目錄（書籤）不帶過去；有加密或讀不懂的 PDF 停在那一本並說明（不勾就照原樣複製）。
+PDF 沒內嵌中日文字型時改用 macOS 內建的黑體（`STHeiti Medium.ttc`，沒有時 `Hiragino Sans GB.ttc`）。
+
+每頁記下對應原檔的範圍（頁面對應），讓之後在最佳化過的檔上寫的手寫筆記對得回原檔：
+
+| 位置 | 鍵 | 內容 |
+| --- | --- | --- |
+| 目錄（Catalog） | `/KoboManagement` | `/Version 1`、`/SourceSHA256`（原檔 SHA-256，十六進位小寫）、`/SourcePages`（原檔頁數） |
+| 每頁 | `/KoboManagementSource` | `/Page`（原檔頁碼，從 0 起算）、`/Box [x0 y0 x1 y1]`（原頁的顯示座標） |
+
+顯示座標的單位是點，左上為原點、向下為正，已套用原頁的 `/Rotate` 與 `CropBox`（跟 MuPDF 的頁面座標相同）。
+輸出頁的 `MediaBox` 是 `[0 0 寬 高]`、寬高等於 `Box` 的寬高，所以輸出頁上的 (u, v) 就是原頁的 (x0 + u, y0 + v)，不用縮放。
 
 ## 批次改標題（rename-batch）
 

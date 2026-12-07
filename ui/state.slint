@@ -172,6 +172,8 @@ export global AppState {
     in property <[FileRow]> files;
     in property <[string]> encodings;
     in-out property <string> import-encoding: "auto";
+    // PDF 先最佳化（裁白邊、轉成螢幕大小的灰階圖）再放進 Kobo
+    in-out property <bool> import-optimize-pdf: false;
     in property <ResultKind> import-result;
     in property <string> import-result-title;
     in property <[string]> import-result-lines;

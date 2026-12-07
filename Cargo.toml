@@ -63,6 +63,10 @@ icu_locale_core = "2.4.0"
 roxmltree = "0.21.2"
 # 手寫註解：把 .kobo/markups 的筆跡 SVG 疊到頁面 JPEG 上（slint 已經依賴同一版，不帶 default features 不多拉套件）
 resvg = { version = "0.49.0", default-features = false }
+# PDF 最佳化（import/pdf）：純 Rust 的 PDF 點陣化，不用另外裝 MuPDF 等工具
+hayro = "0.9.0"
+# PDF 最佳化：寫出每頁一張灰階圖的 PDF
+pdf-writer = "0.15.0"
 
 # cargo bundle（mise run package）：打包成 macOS .app；圖示由 packaging/package.sh 從 packaging/icon.svg 產生
 [package.metadata.bundle]

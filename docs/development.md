@@ -87,7 +87,7 @@ src/device/            Kobo 裝置：目錄結構與容量（layout）、讀書�
 src/edits/             改書庫：歸櫃與移動書櫃（shelving）、改標題（renaming）、書籍資料與書櫃一次寫入（changes）、找書（lookup）、
                        批次改標題（batch/：樣板 template、對照表 table、存對照表 saving）、刪除筆記與生字（notes/：另存被刪內容 saved）、
                        書籍資料與已讀／未讀（metadata/：欄位讀取 record、格式檢查 checks、預覽與寫入 writing、唯讀資訊 info）
-src/import/            匯入流程與外部工具、txt 編碼判斷（converters）
+src/import/            匯入流程與外部工具、txt 編碼判斷（converters）、PDF 最佳化（pdf/：裁白邊 geometry、hayro 點陣化 render、寫出 PDF 與頁面對應 writing）
 src/covers/            換書封：封面快取的路徑（ImageId 與雜湊）、縮放與編碼（rendering）、原封面備份（backup）、預覽／寫入／還原（writing）、
                        改寫 epub 書檔裡的封面（book/：zip 讀寫 archive、找封面 package、備份寫入還原 store）
 src/managed/           受管理的資料夾（fonts/、.kobo/screensaver/）：列出、加入（adding）、移回 Mac（removing）、圖片改檔名（renaming）、字型與圖片資訊
