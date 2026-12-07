@@ -11,6 +11,7 @@ mod import;
 mod maintenance;
 mod managed;
 mod paths;
+mod plato;
 mod problem;
 
 use std::env;

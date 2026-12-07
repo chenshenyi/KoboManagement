@@ -12,7 +12,7 @@ use crate::device::library::Library;
 use crate::device::library::open_library;
 use crate::device::reading::markdown::reading_log_lines;
 use crate::device::reading::{export_reading_log, read_reading_log};
-use crate::device::report::{bookshelf_lines, membership_lines, report_lines};
+use crate::device::report::{membership_lines, report_lines};
 use crate::edits::batch::saving::{check_table_target, discard_table, write_table};
 use crate::edits::batch::table::{parse_order, parse_table};
 use crate::edits::batch::{
@@ -21,7 +21,6 @@ use crate::edits::batch::{
 use crate::edits::lookup::find_book;
 use crate::edits::renaming::{apply_rename, describe_rename, plan_rename};
 use crate::edits::shelving::{MoveKind, RESHELVE_WARNING_CLI, ShelfAction, apply_shelf_actions, move_lines, plan_move};
-use crate::gui::default_library_csv;
 use crate::import::pending::pending_notes;
 use crate::import::pending::shelve::{apply_shelve, plan_shelve, shelve_plan_lines};
 use crate::import::scan_unindexed;
@@ -113,18 +112,6 @@ pub fn clean(volume: &Path, apply: bool) -> Outcome {
 pub fn shelves(volume: &Path) -> Outcome {
     let (_, library) = open_library(volume)?;
     print_lines(&membership_lines(&library));
-    Ok(())
-}
-
-/// `csv` 時印出視窗書庫表格的預設欄位與預設順序（印到 stdout 不加 BOM）
-pub fn books(volume: &Path, unshelved_only: bool, csv: bool) -> Outcome {
-    let (_, library) = open_library(volume)?;
-    if !csv {
-        print_lines(&bookshelf_lines(&library, unshelved_only));
-        return Ok(());
-    }
-    let text = default_library_csv(&library);
-    print_line(text.strip_suffix('\n').unwrap_or(&text));
     Ok(())
 }
 

@@ -19,8 +19,6 @@ mod table;
 mod ui;
 mod view;
 
-pub use rows::export::default_library_csv;
-
 use std::path::Path;
 use std::rc::Rc;
 

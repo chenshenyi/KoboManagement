@@ -6,7 +6,7 @@ use std::iter;
 
 use unicode_width::UnicodeWidthStr;
 
-use crate::device::layout::{book_stem, posix_name, relative_path, title_matches_file};
+use crate::device::layout::{posix_name, relative_path};
 use crate::device::library::{Book, Library, READ_STATUS_FINISHED, READ_STATUS_READING, READ_STATUS_UNREAD};
 use crate::device::natural::natural_order;
 use crate::maintenance::JunkCount;
@@ -17,7 +17,6 @@ const FULL_WIDTH_SPACE: char = '\u{3000}';
 const FULL_WIDTH_SPACE_WIDTH: usize = 2;
 /// 垃圾桶裡只有 `._*`、`.DS_Store`（Finder 看起來是空的）
 pub const HIDDEN_ONLY: &str = "只有系統隱藏檔";
-const DRIVE_HINT: &str = "在 Kobo 的 Google Drive 裡點選才會下載";
 const SIZE_STEP: f64 = 1024.0;
 const SMALLER_UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
 const LARGEST_UNIT: &str = "TB";
@@ -127,22 +126,6 @@ pub fn book_name(book: &Book) -> &str {
     relative_path(&book.content_id).map_or(book.title.as_str(), posix_name)
 }
 
-pub fn book_entry(book: &Book) -> String {
-    let note = match relative_path(&book.content_id) {
-        None => store_note(book).to_owned(),
-        // Kobo 書庫顯示的是標題；跟檔名不同時一併列出（跟視窗書庫頁的「標題跟檔名不同」用同一個比對）
-        Some(relative) if title_matches_file(&book.title, book_stem(relative)) => String::new(),
-        Some(_) => format!("（標題：{}）", book.title),
-    };
-    format!(
-        "    [{}] {:>3}%  {:<5}  {}{note}",
-        status_cell(book.read_status),
-        book.percent_read,
-        book.format,
-        book_name(book)
-    )
-}
-
 const fn store_note(book: &Book) -> &'static str {
     if book.downloaded { "（書城）" } else { "（書城，未下載）" }
 }
@@ -174,28 +157,6 @@ pub fn pending_drive_paths(library: &Library) -> Vec<&str> {
         .filter(|item| !item.downloaded)
         .map(|item| item.path.strip_prefix('/').unwrap_or(&item.path))
         .collect()
-}
-
-/// 依書櫃列出每一本書，沒有書櫃的列在「未分類」
-pub fn bookshelf_lines(library: &Library, unshelved_only: bool) -> Vec<String> {
-    let mut lines = Vec::new();
-    if !unshelved_only {
-        for name in live_shelves(library) {
-            let mut members = shelf_members(library, name);
-            members.sort_by(|left, right| compare_books(left, right));
-            lines.push(format!("■ {name}（{} 本）", members.len()));
-            lines.extend(members.into_iter().map(book_entry));
-        }
-    }
-    let unshelved = unshelved_books(library);
-    lines.push(format!("■ 未分類（{} 本）", unshelved.len()));
-    lines.extend(unshelved.into_iter().map(book_entry));
-    let pending = pending_drive_paths(library);
-    if !pending.is_empty() && !unshelved_only {
-        lines.push(format!("\n== Google Drive 上還沒下載到 Kobo 的檔案 {} 個（{DRIVE_HINT}）", pending.len()));
-        lines.extend(pending.iter().map(|path| format!("    {path}")));
-    }
-    lines
 }
 
 /// 垃圾桶算裡面的項目（[`JunkCount`]）；只有系統隱藏檔時不寫「0 項」
@@ -310,38 +271,6 @@ mod tests {
     }
 
     #[test]
-    fn groups_by_shelf_with_unshelved_last() {
-        assert_eq!(
-            bookshelf_lines(&bookshelf_library(), false),
-            [
-                "■ 美術社（1 本）",
-                "    [未讀\u{3000}]   0%  PDF    春演-山谷之歌.pdf",
-                "■ 未分類（2 本）",
-                "    [未讀\u{3000}]   0%  KEPUB  書海奇航.kepub.epub",
-                "    [未讀\u{3000}]   0%  OTHER  茶道全書（書城，未下載）",
-                "\n== Google Drive 上還沒下載到 Kobo 的檔案 1 個（在 Kobo 的 Google Drive 裡點選才會下載）",
-                "    DS01/夢境.pdf",
-            ]
-        );
-    }
-
-    #[test]
-    fn entry_shows_title_when_different_from_file_name() {
-        assert_eq!(
-            book_entry(&titled(TOUR_PDF, "Arcadia")),
-            "    [未讀\u{3000}]   0%  PDF    春演-山谷之歌.pdf（標題：Arcadia）"
-        );
-        // 只差在空白或連字號不算不同（跟視窗書庫頁的「標題跟檔名不同」同一個比對）
-        for title in ["春演-山谷之歌", "春演 山谷之歌", "春演山谷之歌"] {
-            assert_eq!(
-                book_entry(&titled(TOUR_PDF, title)),
-                "    [未讀\u{3000}]   0%  PDF    春演-山谷之歌.pdf",
-                "{title}"
-            );
-        }
-    }
-
-    #[test]
     fn status_cell_pads_to_display_width() {
         for (status, expected) in [
             (READ_STATUS_UNREAD, "未讀\u{3000}"),
@@ -438,13 +367,5 @@ mod tests {
         };
         let names: Vec<&str> = unshelved_books(&library).into_iter().map(book_name).collect();
         assert_eq!(names, ["apple.epub", "Zebra", "第2冊.epub", "第10冊.epub"]);
-    }
-
-    #[test]
-    fn unshelved_only() {
-        let lines = bookshelf_lines(&bookshelf_library(), true);
-        assert_eq!(lines[0], "■ 未分類（2 本）");
-        assert!(!lines.join("\n").contains("美術社"));
-        assert!(!lines.join("\n").contains("Google Drive"));
     }
 }

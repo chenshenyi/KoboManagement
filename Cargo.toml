@@ -41,6 +41,10 @@ i-slint-core = "=1.19.0"
 # 編不過或 gui::inspect 的測試失敗就先修檢查模式；修不動時檢查模式可以整個拿掉，不影響其他功能
 # 本機 UI 設定檔（~/Library/Application Support/KoboManagement/ui.json）
 serde_json = "1.0.154"
+# Plato 的書庫資料（.metadata.json）照原本的書序讀寫
+indexmap = { version = "2.13.0", features = ["serde"] }
+# 讀 Plato 的設定檔（Settings.toml）
+toml = "1.2.3"
 # 視窗裡的「加入檔案…」（macOS 原生檔案對話框）
 rfd = "0.18.0"
 # 讀字型的家族名稱、粗細與斜體（fonts/）

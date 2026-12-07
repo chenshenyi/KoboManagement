@@ -1,18 +1,16 @@
 //! 書庫匯出 CSV（純函式）：表格目前的欄位、排序與篩選，寫原始值（位元組、數字、UTC 的 ISO 8601 時間），
 //! 給試算表再算。CSV 的寫法（引號、防公式、存檔加 BOM）沿用筆記匯出（`device::notes::export`）。
-//! 視窗的「匯出…」與 CLI 的 `books --csv`（[`default_library_csv`]：預設欄位與預設順序）都用 [`library_csv`]。
+//! 視窗的「匯出…」用 [`library_csv`]。
 
 use std::collections::HashSet;
 use std::iter;
 
-use crate::device::library::Library;
 use crate::device::notes::export::csv_table;
 use crate::device::report::read_status_label;
-use crate::gui::sidebar::meta::Metadata;
+use crate::gui::table::TableBook;
 use crate::gui::table::arrange::arrange;
 use crate::gui::table::columns::{ColumnLayout, TableColumn};
 use crate::gui::table::filters::Filters;
-use crate::gui::table::{TableBook, table_books};
 
 /// 一本書在多個書櫃時，書櫃名稱之間
 const SHELF_SEPARATOR: &str = "; ";
@@ -87,13 +85,6 @@ pub fn library_csv(
     (shown.len(), text)
 }
 
-/// CLI 的 `books --csv`：全部的書、表格的預設欄位與預設順序（沒有書籍資料，預設欄位也用不到）
-pub fn default_library_csv(library: &Library) -> String {
-    let candidates: HashSet<&str> = library.books.iter().map(|book| book.content_id.as_str()).collect();
-    let books = table_books(library, &Metadata::default());
-    library_csv(books, &candidates, &ColumnLayout::default(), &Filters::new()).1
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -101,11 +92,13 @@ mod tests {
     use rusqlite::types::Value;
 
     use super::*;
-    use crate::device::library::Book;
+    use crate::device::library::{Book, Library};
     use crate::edits::metadata::record::Column;
     use crate::fixtures::{STORE_ID, make_book, make_record, memberships, shelves, text, titled};
+    use crate::gui::sidebar::meta::Metadata;
     use crate::gui::table::columns::SortKey;
     use crate::gui::table::filters::ColumnFilter;
+    use crate::gui::table::table_books;
 
     const NOVEL: &str = "file:///mnt/onboard/Books/小說/第2冊.epub";
     const FORMULA: &str = "file:///mnt/onboard/=SUM(A1).epub";

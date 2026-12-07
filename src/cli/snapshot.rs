@@ -19,7 +19,6 @@ fn read_volume(args: &Args) -> Option<&Path> {
         | Args::Shelves { volume }
         | Args::Diff { volume }
         | Args::Shelf { volume, .. }
-        | Args::Books { volume, .. }
         | Args::Rename { volume, .. }
         | Args::Move { volume, .. }
         | Args::BookInfo { volume, .. }
@@ -33,7 +32,10 @@ fn read_volume(args: &Args) -> Option<&Path> {
         Args::Notes(export) => &export.volume,
         Args::Delete(deletion) => &deletion.volume,
         Args::Markups(markups) => &markups.volume,
-        Args::Eject { .. } | Args::Paths { .. } | Args::Gui { .. } => return None,
+        // Plato 的書庫（books、delete）不在原廠資料庫裡，不存原廠資料庫的快照
+        Args::Books { .. } | Args::DeleteBooks { .. } | Args::Eject { .. } | Args::Paths { .. } | Args::Gui { .. } => {
+            return None;
+        }
     };
     Some(volume.as_path())
 }
