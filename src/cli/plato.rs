@@ -7,7 +7,7 @@ use clap::Subcommand;
 use super::{ApplyOption, VolumeOption};
 
 use super::commands::{DRY_RUN_NOTICE, print_line, print_lines};
-use crate::plato::deleting::{apply_deletion, deletion_lines, plan_deletion};
+use crate::plato::deleting::{DELETED_NOTICE, apply_deletion, deletion_lines, plan_deletion};
 use crate::plato::listing::{entries, listing_csv, listing_lines};
 use crate::plato::optimizing::{
     OPTIMIZE_NOTICE, apply_optimization, optimization_lines, plan_optimization, size_lines,
@@ -91,8 +91,6 @@ impl PlatoArgs {
         }
     }
 }
-
-const DELETED_NOTICE: &str = "刪除完成，退出 USB 後 Plato 的書庫就不會再出現這些書。";
 
 /// 把查詢（識別碼、路徑、檔名或標題）換成書的識別碼；找不到或不只一本時是用法錯誤
 fn book_ids(library: &Library, queries: &[String]) -> Outcome<Vec<String>> {

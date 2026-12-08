@@ -20,6 +20,9 @@ use crate::maintenance::CleanPlan;
 use crate::managed::adding::AddPlan;
 use crate::managed::removing::RemovePlan;
 use crate::managed::renaming::RenamePlan;
+use crate::plato::deleting::Deletion as PlatoDeletion;
+use crate::plato::optimizing::Optimization;
+use crate::plato::store::Library as PlatoLibrary;
 
 #[derive(Debug, Default)]
 pub struct Dialog {
@@ -138,5 +141,15 @@ pub enum Pending {
     DeleteNotes {
         database: PathBuf,
         deletion: Box<Deletion>,
+    },
+    /// Plato 書庫頁的「最佳化 PDF」（確認後在背景執行）
+    PlatoOptimize {
+        library: PlatoLibrary,
+        plan: Vec<Optimization>,
+    },
+    /// Plato 書庫頁的「刪除」
+    PlatoDelete {
+        library: PlatoLibrary,
+        plan: Vec<PlatoDeletion>,
     },
 }

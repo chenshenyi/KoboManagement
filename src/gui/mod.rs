@@ -40,7 +40,10 @@ use sidebar::meta::BatchMode;
 use sidebar::{SidebarMode, SidebarTab};
 use table::columns::TableColumn;
 use table::filters::ColumnFilter;
-use ui::{AppState, AppWindow, BatchRename, DeviceConf, DialogKind, ImportInfo, Notes, SidebarCover, SidebarMeta};
+use ui::{
+    AppState, AppWindow, BatchRename, DeviceConf, DialogKind, ImportInfo, Notes, PlatoLibrary, SidebarCover,
+    SidebarMeta,
+};
 use view::string_model;
 
 /// 導覽列的位置（`AppState.page`）；`rename`、`shelves` 是舊的兩頁，現在開到書庫頁
@@ -53,6 +56,7 @@ const fn page_index(tab: Tab) -> i32 {
         Tab::Fonts => NavPage::Managed,
         Tab::Settings => NavPage::Settings,
         Tab::Notes => NavPage::Notes,
+        Tab::Plato => NavPage::Plato,
     }
     .index()
 }
@@ -62,7 +66,14 @@ const fn sidebar_tab(tab: Tab) -> Option<SidebarTab> {
     match tab {
         Tab::Rename => Some(SidebarTab::Info),
         Tab::Shelves => Some(SidebarTab::Shelves),
-        Tab::Overview | Tab::Import | Tab::Library | Tab::Tidy | Tab::Fonts | Tab::Settings | Tab::Notes => None,
+        Tab::Overview
+        | Tab::Import
+        | Tab::Library
+        | Tab::Tidy
+        | Tab::Fonts
+        | Tab::Settings
+        | Tab::Notes
+        | Tab::Plato => None,
     }
 }
 
@@ -90,6 +101,24 @@ fn connect_managed(gui: &Rc<Gui>, globals: &AppState<'_>) {
     ));
     on!(gui, globals, on_select_screensaver, |gui, name: SharedString| managed::select(&gui, &name));
     on!(gui, globals, on_rename_screensaver, |gui, name: SharedString| managed::rename(&gui, &name));
+}
+
+/// 整理頁
+fn connect_tidy(gui: &Rc<Gui>, globals: &AppState<'_>) {
+    on!(gui, globals, on_run_shelve, |gui| tidy::run_shelve(&gui));
+    on!(gui, globals, on_run_clean, |gui| tidy::run_clean(&gui));
+    on!(gui, globals, on_check_volume, |gui| tidy::check_volume(&gui));
+    on!(gui, globals, on_clear_pending, |gui, stale_only: bool| tidy::clear_pending(&gui, stale_only));
+}
+
+/// Plato 書庫頁
+fn connect_plato(gui: &Rc<Gui>, globals: &PlatoLibrary<'_>) {
+    use pages::plato;
+    on!(gui, globals, on_toggle, |gui, id: SharedString| plato::toggle(&gui, &id));
+    on!(gui, globals, on_select_pdfs, |gui| plato::select_pdfs(&gui));
+    on!(gui, globals, on_clear_selection, |gui| plato::clear_selection(&gui));
+    on!(gui, globals, on_optimize, |gui| plato::optimize(&gui));
+    on!(gui, globals, on_delete, |gui| plato::delete(&gui));
 }
 
 /// 總覽與筆記頁的匯出、在 Finder 顯示備份資料夾（只讀，不寫 Kobo）
@@ -170,10 +199,7 @@ fn connect(gui: &Rc<Gui>, globals: &AppState<'_>) {
     on!(gui, globals, on_table_activate, |gui, id: SharedString| table::events::activate(&gui, &id));
     on!(gui, globals, on_sidebar_save, |gui| library::save(&gui));
     on!(gui, globals, on_sidebar_discard, |gui| library::discard(&gui));
-    on!(gui, globals, on_run_shelve, |gui| tidy::run_shelve(&gui));
-    on!(gui, globals, on_run_clean, |gui| tidy::run_clean(&gui));
-    on!(gui, globals, on_check_volume, |gui| tidy::check_volume(&gui));
-    on!(gui, globals, on_clear_pending, |gui, stale_only: bool| tidy::clear_pending(&gui, stale_only));
+    connect_tidy(gui, globals);
     on!(gui, globals, on_dialog_confirm, |gui| confirm_pending(&gui));
     on!(gui, globals, on_dialog_discard, |gui| discard_pending(&gui));
     on!(gui, globals, on_dialog_close, |gui| gui.close_dialog());
@@ -189,6 +215,7 @@ fn connect(gui: &Rc<Gui>, globals: &AppState<'_>) {
     connect_conf(gui, &gui.window().global::<DeviceConf<'_>>());
     connect_notes(gui, &gui.window().global::<Notes<'_>>());
     connect_import_info(gui, &gui.window().global::<ImportInfo<'_>>());
+    connect_plato(gui, &gui.window().global::<PlatoLibrary<'_>>());
 }
 
 /// 匯入頁：清單與按鈕（右邊的書籍資料在 `connect_import_info`）
@@ -374,6 +401,7 @@ mod tests {
             (Tab::Rename, "書庫"),
             (Tab::Shelves, "書庫"),
             (Tab::Notes, "筆記"),
+            (Tab::Plato, "Plato 書庫"),
             (Tab::Tidy, "整理"),
             (Tab::Fonts, "字型與螢幕保護"),
             (Tab::Settings, "裝置設定"),

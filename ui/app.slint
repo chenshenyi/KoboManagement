@@ -8,6 +8,7 @@ import { OverviewPage } from "pages/overview.slint";
 import { ImportPage } from "pages/import.slint";
 import { ImportInfo, ImportShelf } from "pages/import-info.slint";
 import { LibraryPage } from "pages/library.slint";
+import { PlatoLibraryPage, PlatoLibrary, PlatoBookRow } from "pages/plato-library.slint";
 import { TidyPage } from "pages/tidy.slint";
 import { ManagedPage } from "pages/managed.slint";
 import { DeviceSettingsPage, DeviceConf, ConfRow } from "pages/device-settings.slint";
@@ -18,7 +19,7 @@ import { ChangeRow, ChangePreview } from "components/change_preview.slint";
 import { SidebarCover } from "pages/sidebar/cover.slint";
 import { Inspector, InspectOverlay, InspectNotice, Banner } from "components/inspector.slint";
 
-export { AppState, Pages, SidebarMeta, MetaChanged, BatchField, ReadActionItem, DialogKind, FileRow, SidebarShelf, ShelfAdminItem, SidebarTabItem, ResultKind, FigureItem, JunkRow, ManagedRow, TableColumnItem, TableColumnChoice, TableRow, FilterChoice, BatchRename, OrderRow, ChangeRow, SidebarCover, Inspector, DeviceConf, ConfRow, Notes, NoteChip, NoteRow, WordRow, MarkupRow, ImportInfo, ImportShelf }
+export { AppState, Pages, SidebarMeta, MetaChanged, BatchField, ReadActionItem, DialogKind, FileRow, SidebarShelf, ShelfAdminItem, SidebarTabItem, ResultKind, FigureItem, JunkRow, ManagedRow, TableColumnItem, TableColumnChoice, TableRow, FilterChoice, BatchRename, OrderRow, ChangeRow, SidebarCover, Inspector, DeviceConf, ConfRow, Notes, NoteChip, NoteRow, WordRow, MarkupRow, ImportInfo, ImportShelf, PlatoLibrary, PlatoBookRow }
 
 component NavItem inherits Rectangle {
     in property <string> text;
@@ -34,7 +35,8 @@ component NavItem inherits Rectangle {
     accessible-item-selectable: true;
     accessible-item-selected: active;
     accessible-action-default => { AppState.go-to-page(root.index); }
-    height: 36px;
+    // 八頁加上裝置卡片，要塞得進最小的視窗高度（620）
+    height: 32px;
     border-radius: Theme.radius-small;
     background: active ? Theme.accent : touch.has-hover ? Theme.card-hover : transparent;
     animate background { duration: 120ms; }
@@ -195,7 +197,7 @@ component Sidebar inherits Rectangle {
         }
         DeviceCard { }
         VerticalLayout {
-            spacing: 4px;
+            spacing: 2px;
             NavItem {
                 text: "總覽";
                 hint: "Kobo 的裝置資訊、書與可以整理的項目。";
@@ -213,6 +215,12 @@ component Sidebar inherits Rectangle {
                 hint: "Kobo 上的書：搜尋、篩選，點一本或勾選多本後在右邊的側欄改書籍資料、閱讀狀態與書櫃，按「儲存」預覽後才寫入。";
                 icon: @image-url("icons/book.svg");
                 index: Pages.library;
+            }
+            NavItem {
+                text: "Plato 書庫";
+                hint: "Plato 書庫裡的書：勾選後把 PDF 最佳化（在 Kobo 上開得更快），或刪除書。都會先預覽，按確認才執行。";
+                icon: @image-url("icons/shelves.svg");
+                index: Pages.plato;
             }
             NavItem {
                 text: "筆記";
@@ -507,6 +515,7 @@ export component AppWindow inherits Window {
             compact: root.compact;
             narrow: root.narrow;
         }
+        if AppState.page == Pages.plato: PlatoLibraryPage { horizontal-stretch: 1; }
         if AppState.page == Pages.notes: NotesPage { horizontal-stretch: 1; }
         if AppState.page == Pages.tidy: TidyPage { horizontal-stretch: 1; }
         if AppState.page == Pages.managed: ManagedPage { horizontal-stretch: 1; }

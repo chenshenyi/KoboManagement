@@ -1,0 +1,183 @@
+// Plato 書庫：Plato 書庫裡的書（.adds/plato/Settings.toml 選用的書庫），勾選後最佳化 PDF 或刪除；
+// 跟 CLI 的 books、optimize、delete 用同一組函式。資料放自己的 PlatoLibrary global
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Icon, Card, SectionTitle, Caption, Badge, ActionButton, ButtonStyle, EmptyState } from "../widgets.slint";
+
+export struct PlatoBookRow {
+    id: string,
+    title: string,
+    // 作者與路徑
+    detail: string,
+    // 格式（大寫）、大小、閱讀狀態
+    kind: string,
+    size: string,
+    status: string,
+    pdf: bool,
+    selected: bool,
+}
+
+export global PlatoLibrary {
+    // 讀得到 Plato 的書庫；讀不到時 status 是原因
+    in property <bool> available;
+    in property <string> status;
+    in property <string> summary;
+    in property <[PlatoBookRow]> rows;
+    in property <int> selected-count;
+    in property <int> selected-pdf-count;
+    callback toggle(string);
+    callback select-pdfs();
+    callback clear-selection();
+    callback optimize();
+    callback delete();
+}
+
+component BookItem inherits Rectangle {
+    in property <PlatoBookRow> item;
+    min-height: 52px;
+    border-radius: Theme.radius-small;
+    border-width: item.selected ? 1px : 0px;
+    border-color: Theme.accent;
+    background: item.selected ? Theme.accent-soft : touch.has-hover ? Theme.card-hover : transparent;
+    accessible-role: checkbox;
+    accessible-label: item.title;
+    accessible-checkable: true;
+    accessible-checked: item.selected;
+    accessible-action-default => { PlatoLibrary.toggle(item.id); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { PlatoLibrary.toggle(item.id); }
+    }
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 10px;
+        spacing: 10px;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: item.selected ? Theme.accent : Theme.border;
+            background: item.selected ? Theme.accent : Theme.card;
+            if item.selected: Icon {
+                icon: @image-url("../icons/check.svg");
+                tint: Theme.on-accent;
+                size: 13px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: item.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 500;
+                overflow: elide;
+            }
+            Text {
+                text: item.detail;
+                color: Theme.secondary;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: item.status;
+            color: Theme.secondary;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        Text {
+            text: item.size;
+            color: Theme.tertiary;
+            font-size: Theme.font-small;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            min-width: 64px;
+        }
+        Badge {
+            text: item.kind;
+            tint: item.pdf ? Theme.accent : Theme.secondary;
+            fill: item.pdf ? Theme.accent-soft : Theme.field;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+export component PlatoLibraryPage inherits VerticalLayout {
+    if !PlatoLibrary.available: EmptyState {
+        icon: @image-url("../icons/book.svg");
+        title: "讀不到 Plato 的書庫";
+        message: PlatoLibrary.status;
+    }
+    if PlatoLibrary.available: VerticalLayout {
+        padding: Theme.page-padding;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                SectionTitle { text: "Plato 書庫（\{PlatoLibrary.summary}）"; }
+                Caption {
+                    text: "點書勾選。「最佳化 PDF」跟匯入時的 PDF 最佳化相同：裁白邊、每頁轉成螢幕大小的灰階圖，在 Kobo 上開啟與翻頁會快很多；原書檔備份在這台 Mac。";
+                    wrap: word-wrap;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            ActionButton {
+                text: "選取所有 PDF";
+                enabled: !AppState.busy;
+                clicked => { PlatoLibrary.select-pdfs(); }
+            }
+            ActionButton {
+                text: "取消選取";
+                kind: ButtonStyle.ghost;
+                enabled: !AppState.busy && PlatoLibrary.selected-count > 0;
+                clicked => { PlatoLibrary.clear-selection(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Caption {
+                text: PlatoLibrary.selected-count == 0 ? "" : "已選 \{PlatoLibrary.selected-count} 本";
+                vertical-alignment: center;
+            }
+            ActionButton {
+                text: "刪除…";
+                kind: ButtonStyle.danger;
+                enabled: !AppState.busy && PlatoLibrary.selected-count > 0;
+                clicked => { PlatoLibrary.delete(); }
+            }
+            ActionButton {
+                text: PlatoLibrary.selected-pdf-count == 0 ? "最佳化 PDF…" : "最佳化 \{PlatoLibrary.selected-pdf-count} 個 PDF…";
+                kind: ButtonStyle.primary;
+                icon: @image-url("../icons/sparkle.svg");
+                has-icon: true;
+                enabled: !AppState.busy && PlatoLibrary.selected-pdf-count > 0;
+                clicked => { PlatoLibrary.optimize(); }
+            }
+        }
+        Card {
+            vertical-stretch: 1;
+            ScrollView {
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 2px;
+                    alignment: start;
+                    if PlatoLibrary.rows.length == 0: Text {
+                        text: "書庫裡還沒有書。";
+                        color: Theme.tertiary;
+                        font-size: Theme.font-body;
+                    }
+                    for row in PlatoLibrary.rows: BookItem { item: row; }
+                }
+            }
+        }
+    }
+}

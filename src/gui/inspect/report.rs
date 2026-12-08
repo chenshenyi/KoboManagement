@@ -342,7 +342,7 @@ mod tests {
         let text = report_text(&empty, &chain);
         assert!(text.contains("頁面：總覽／沒有選書\n"), "{text}");
         for (page, expected) in
-            [(NavPage::Tidy.index(), "整理"), (NavPage::Settings.index(), "裝置設定"), (7, "（不明）")]
+            [(NavPage::Tidy.index(), "整理"), (NavPage::Settings.index(), "裝置設定"), (8, "（不明）")]
         {
             empty.page = page;
             assert!(report_text(&empty, &chain).contains(&format!("頁面：{expected}／")), "第 {page} 頁");

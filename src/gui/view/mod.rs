@@ -3,6 +3,7 @@
 use slint::{ModelRc, SharedString, VecModel};
 
 mod library;
+mod plato;
 mod sidebar;
 #[cfg(test)]
 pub mod testing;
@@ -21,6 +22,7 @@ use crate::gui::pages::managed::{MANAGED_PAGE, ScreensaverSession, selected_stem
 use crate::managed::{Entry, Listing};
 use crate::paths::{backups_dir, display};
 use library::refresh_library;
+pub use plato::refresh_plato;
 
 const NOTHING: &str = "0B";
 

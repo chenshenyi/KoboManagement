@@ -27,6 +27,7 @@ use super::pages::device_conf::refresh as refresh_conf;
 use super::pages::import_meta::{ImportDraft, refresh as refresh_import_info};
 use super::pages::library::prune_hidden_selection;
 use super::pages::managed::ScreensaverSession;
+use super::pages::plato::PlatoSession;
 use super::pages::tidy::PendingImports;
 use super::rows::changes::ChangePreview;
 use super::rows::conf::ConfState;
@@ -43,9 +44,10 @@ use super::table::filters::drop_complete_choices;
 use super::table::settings::layout_value;
 use super::table::table_books;
 use super::ui::{
-    AppState, AppWindow, BatchRename, DeviceConf, DialogKind, ImportInfo, Notes, ResultKind, SidebarCover, SidebarMeta,
+    AppState, AppWindow, BatchRename, DeviceConf, DialogKind, ImportInfo, Notes, PlatoLibrary, ResultKind,
+    SidebarCover, SidebarMeta,
 };
-use super::view::refresh_all;
+use super::view::{refresh_all, refresh_plato};
 use crate::device::library::{Library, open_library};
 use crate::device::snapshot::{snapshot_warning, take_snapshot};
 use crate::edits::metadata::info::read_records;
@@ -106,6 +108,8 @@ pub struct State {
     pub device_conf: ConfState,
     /// 筆記頁的書籤、標註、生字本與篩選（跟 library 一起讀）
     pub notes: NotesSession,
+    /// Plato 書庫頁的書與勾選（跟 library 一起讀）
+    pub plato: PlatoSession,
     pub import_result: Option<ResultPanel>,
     /// 匯入時暫存、等著歸櫃時寫進資料庫的書籍資料（整理頁列出，跟書庫一起重讀）
     pub pending_imports: PendingImports,
@@ -139,6 +143,7 @@ impl State {
             screensaver: ScreensaverSession::default(),
             device_conf: ConfState::default(),
             notes: NotesSession::default(),
+            plato: PlatoSession::default(),
             import_result: None,
             pending_imports: PendingImports::default(),
             dialog: Dialog::default(),
@@ -207,6 +212,7 @@ impl Gui {
             }
             let volume = state.volume.clone();
             state.device_conf.load(&volume);
+            state.plato.load(&volume);
             let pending = PendingImports::load(&volume, state.library.as_ref().map(|(_, library)| library));
             state.pending_imports = pending;
         }
@@ -231,6 +237,7 @@ impl Gui {
         refresh_cover(&state, &state.cover, &self.app.global::<SidebarCover<'_>>());
         refresh_conf(&state.device_conf, &self.app.global::<DeviceConf<'_>>());
         refresh_notes(&state, &self.app.global::<Notes<'_>>());
+        refresh_plato(&state.plato, &self.app.global::<PlatoLibrary<'_>>());
         refresh_import_info(&state.import_draft, &self.app.global::<ImportInfo<'_>>());
     }
 

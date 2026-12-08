@@ -36,7 +36,7 @@ mise run kobo -- cover show 書 | set 書 圖片 [--book-file] [--apply] | resto
 mise run kobo -- settings list | set 鍵=值... [--confirm-warning] [--apply]
 mise run kobo -- eject [--ignore-interrupted]
 mise run kobo -- paths                     # 這台電腦上的備份與設定位置（XDG）
-mise run kobo -- gui [--tab overview|import|library|tidy|fonts|settings|notes]   # rename、shelves 是舊名，開到書庫的「資訊」「書櫃」分頁
+mise run kobo -- gui [--tab overview|import|library|tidy|fonts|settings|notes|plato]   # rename、shelves 是舊名，開到書庫的「資訊」「書櫃」分頁
 ```
 
 「書」可以是相對路徑、檔名、去掉副檔名的檔名（`.kepub.epub` 整段去掉，`星河旅人.kepub.epub` 打 `星河旅人` 即可）或目前標題。

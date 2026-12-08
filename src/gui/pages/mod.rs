@@ -7,6 +7,7 @@ pub mod import_meta;
 pub mod library;
 pub mod managed;
 pub mod overview;
+pub mod plato;
 pub mod tidy;
 
 use std::rc::Rc;
@@ -45,6 +46,8 @@ pub fn confirm_pending(gui: &Rc<Gui>) {
         Some(Pending::ConfWarning { plan }) => device_conf::confirm_warning(gui, plan),
         Some(Pending::ConfWrite { plan }) => device_conf::apply(gui, &plan),
         Some(Pending::ShelfAdmin { database, admin }) => library::shelf_admin::apply(gui, &database, &admin),
+        Some(Pending::PlatoOptimize { library, plan }) => plato::apply_optimize(gui, library, plan),
+        Some(Pending::PlatoDelete { library, plan }) => plato::apply_delete(gui, &library, &plan),
         Some(Pending::DeleteNotes { database, deletion }) => {
             notes::actions::apply_deletion_confirmed(gui, &database, &deletion);
         }
@@ -74,7 +77,7 @@ mod tests {
     use crate::gui::table::TableState;
     use crate::gui::table::columns::{ColumnLayout, ColumnSetting, TableColumn};
     use crate::gui::table::events::refresh_table;
-    use crate::gui::ui::{AppState, AppWindow, NoteRow, Notes, SidebarTabItem};
+    use crate::gui::ui::{AppState, AppWindow, NoteRow, Notes, PlatoBookRow, PlatoLibrary, SidebarTabItem};
     use crate::gui::view::{model, string_model};
     use crate::import::converters::TextEncoding;
 
@@ -270,6 +273,36 @@ mod tests {
             assert!(reason.is_some(), "{case}：書城書的卡片應寫出不能刪的原因");
             notes.set_notes(model(vec![row("bookmark-1", ""), row("bookmark-2", "")]));
             assert!(buttons() > one_deletable, "{case}：書城書不應有「刪除…」（{one_deletable}／{}）", buttons());
+        }
+    }
+
+    /// Plato 書庫頁：書名很長時，勾選與最佳化、刪除的按鈕仍在視窗內，每列的格式標記也在
+    #[test]
+    fn plato_library_controls_fit_the_window() {
+        i_slint_backend_testing::init_no_event_loop();
+        let row = |id: &str, kind: &str| PlatoBookRow {
+            id: SharedString::from(id),
+            title: SharedString::from("很長很長的書名".repeat(8)),
+            detail: SharedString::from("作者 · Books/很長的資料夾名稱/很長的檔名.pdf"),
+            kind: SharedString::from(kind),
+            size: SharedString::from("12.3 MB"),
+            status: SharedString::from("閱讀中 42%"),
+            pdf: kind == "PDF",
+            selected: true,
+        };
+        for size in SIZES {
+            let window = page_window(NavPage::Plato.index(), size, true);
+            let library = window.global::<PlatoLibrary<'_>>();
+            library.set_available(true);
+            library.set_summary(SharedString::from("2 本，PDF 1 本"));
+            library.set_rows(model(vec![row("A", "PDF"), row("B", "EPUB")]));
+            library.set_selected_count(2);
+            library.set_selected_pdf_count(1);
+            let case = format!("{size:?}");
+            for label in ["選取所有 PDF", "刪除…", "最佳化 1 個 PDF…", "EPUB"] {
+                let edge = right_edge(&window, label);
+                assert!(edge <= size.0 - PAGE_PADDING + 1.0, "{case}：「{label}」右緣 {edge}");
+            }
         }
     }
 }

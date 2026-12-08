@@ -13,6 +13,9 @@ use super::store::Library;
 use crate::device::layout::sidecar;
 use crate::problem::{Outcome, Problem};
 
+/// 刪除成功後的提醒（CLI 與視窗共用）
+pub const DELETED_NOTICE: &str = "刪除完成，退出 USB 後 Plato 的書庫就不會再出現這些書。";
+
 /// 手寫筆跡圖層換了原檔時留下的舊圖層（Plato 擴充版的 `ink.rs`）
 const OLD_INK_SUFFIX: &str = ".old";
 

@@ -40,10 +40,20 @@ pub struct Optimization {
 
 /// 規劃最佳化；不是 PDF、已經最佳化過、讀不到書檔時回傳原因。同一本書只做一次
 pub fn plan_optimization(library: &Library, ids: &[String]) -> Outcome<Vec<Optimization>> {
+    plan(library, ids, false).map(|(plan, _)| plan)
+}
+
+/// 同 [`plan_optimization`]，但已經最佳化過的書不算錯誤，略過並另外回傳（視窗一次勾選所有 PDF 時用）
+pub fn plan_optimization_skipping_done(library: &Library, ids: &[String]) -> Outcome<(Vec<Optimization>, Vec<Book>)> {
+    plan(library, ids, true)
+}
+
+fn plan(library: &Library, ids: &[String], skip_done: bool) -> Outcome<(Vec<Optimization>, Vec<Book>)> {
     if !library.home.join(EPOCH_FILE).exists() {
         return Err(Problem::Fatal(format!("書庫裡沒有 {EPOCH_FILE}：先在 Kobo 上開一次 Plato，讓它建立書庫")));
     }
     let mut plan: Vec<Optimization> = Vec::new();
+    let mut done = Vec::new();
     for id in ids {
         let book = library.database.book(id).ok_or_else(|| Problem::Usage(format!("書庫裡沒有 {id}")))?;
         if plan.iter().any(|optimization| optimization.book.id == book.id) {
@@ -55,11 +65,24 @@ pub fn plan_optimization(library: &Library, ids: &[String]) -> Outcome<Vec<Optim
         let path = library.home.join(&book.path);
         let content = fs::read(&path).map_err(|error| Problem::Fatal(format!("讀取 {}：{error}", path.display())))?;
         if is_optimized(&content) {
+            if skip_done {
+                done.push(book);
+                continue;
+            }
             return Err(Problem::Usage(format!("「{}」已經最佳化過", book.path)));
         }
         plan.push(Optimization { before: content_digest(&content), book, path, content });
     }
-    Ok(plan)
+    Ok((plan, done))
+}
+
+/// 略過的書（已經最佳化過）
+pub fn skipped_lines(done: &[Book]) -> Vec<String> {
+    done.iter().map(|book| format!("略過「{}」：已經最佳化過", display_title(book))).collect()
+}
+
+fn display_title(book: &Book) -> &str {
+    if book.title.is_empty() { &book.path } else { &book.title }
 }
 
 /// 動作清單（dry-run 與 --apply 相同）
@@ -68,8 +91,7 @@ pub fn optimization_lines(plan: &[Optimization], applied: bool) -> Vec<String> {
     plan.iter()
         .map(|optimization| {
             let book = &optimization.book;
-            let title = if book.title.is_empty() { &book.path } else { &book.title };
-            format!("{verb}「{title}」（{}）", book.path)
+            format!("{verb}「{}」（{}）", display_title(book), book.path)
         })
         .collect()
 }

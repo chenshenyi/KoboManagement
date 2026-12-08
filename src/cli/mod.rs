@@ -88,6 +88,8 @@ pub enum Tab {
     Settings,
     /// 「筆記」頁（書籤、標註與生字本）
     Notes,
+    /// 「Plato 書庫」頁（最佳化已在 Kobo 上的 PDF、刪除書）
+    Plato,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
