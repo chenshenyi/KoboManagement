@@ -61,6 +61,9 @@ pub struct ImportOptions {
     /// txt 轉 epub 時的封面圖（JPEG、PNG），放進新產生的 epub
     #[arg(long)]
     cover: Option<PathBuf>,
+    /// PDF 先最佳化再放進 Kobo：裁白邊、轉成 Kobo Sage 螢幕大小的灰階圖（翻頁快，不能選字、搜尋；原檔不變）
+    #[arg(long)]
+    optimize_pdf: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,7 +120,7 @@ impl ImportOptions {
             shelf: folder_shelf,
             author: self.author,
             encoding: self.encoding.encoding(),
-            extras: ImportExtras { infos, covers },
+            extras: ImportExtras { infos, covers, optimize_pdf: self.optimize_pdf },
             apply: self.apply.apply,
         })
     }

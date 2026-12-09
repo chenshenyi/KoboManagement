@@ -34,6 +34,7 @@ Kobo 以 USB 連線、掛載在 `/Volumes/KOBOeReader` 時使用，會直接改�
 7. **外部工具放 mise 的 `[tools]` 固定版本**（kaf-cli、kepubify 走 github backend、OpenCC 走 pipx backend；給開發與測試用），以子行程呼叫（`import/converters.rs`）；
    不把執行檔放進 repo 或 .app，執行時在 `PATH`、Homebrew 與 mise 的 `latest` 位置找（`import::tools::find_tools`），找不到只停用需要它的轉檔，`require_tool` 的提示寫安裝方式（`Tool::install_hint`）。
    OpenCC 不換成純 Rust 的 ferrous-opencc：斷詞跟官方不同（見 `converters.rs` 開頭）。
+   PDF 最佳化用純 Rust 的 hayro（cargo 依賴，`import/pdf/`），不是外部工具；輸出檔每頁的頁面對應格式見 `docs/cli.md`「PDF 最佳化」，改格式要升 `/Version`。
 8. **所有功能都要做進視窗**：GUI 只做輸入與確認，邏輯呼叫跟 CLI 相同的函式，不要在 `src/gui/` 另寫一份；
    CLI 保留給腳本與比對輸出用。
 

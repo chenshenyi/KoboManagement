@@ -1,6 +1,6 @@
 // 匯入書籍：左邊檔案清單（txt 編碼在「加入檔案…」旁邊），右邊選取的書的書籍資料（import-info.slint）
 
-import { ComboBox, ListView } from "std-widgets.slint";
+import { CheckBox, ComboBox, ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { AppState, ResultKind, FileRow } from "../state.slint";
 import { Icon, Card, SectionTitle, Caption, Chip, Badge, ActionButton, ButtonStyle, Field, TextField, SearchField, EmptyState } from "../widgets.slint";
@@ -134,6 +134,22 @@ export component ImportPage inherits VerticalLayout {
                             icon: @image-url("../icons/plus.svg");
                             has-icon: true;
                             clicked => { AppState.add-files(); }
+                        }
+                    }
+                    // PDF 最佳化（同命令列的 --optimize-pdf）：自成一列，標題列放不下時不擠掉「加入檔案…」
+                    HorizontalLayout {
+                        spacing: 8px;
+                        CheckBox {
+                            text: "PDF 最佳化";
+                            checked <=> AppState.import-optimize-pdf;
+                        }
+                        Text {
+                            text: "裁掉白邊、每頁轉成灰階圖，翻頁較快；不能選字、搜尋，原檔不變";
+                            color: Theme.secondary;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
                         }
                     }
                     if AppState.files.length == 0: Rectangle {

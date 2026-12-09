@@ -136,10 +136,11 @@ pub fn clear_cover(gui: &Gui) {
 
 fn inputs(gui: &Gui) -> Option<Inputs> {
     gui.require_library()?;
-    let (files, volume, extras) = {
+    let (files, volume, mut extras) = {
         let state = gui.state.borrow();
         (state.files.clone(), state.volume.clone(), state.import_draft.extras(&state.files))
     };
+    extras.optimize_pdf = gui.globals().get_import_optimize_pdf();
     if files.is_empty() {
         gui.show(DialogKind::Info, "還沒有選擇檔案", vec!["先按「加入檔案…」選擇要匯入的書。".to_owned()]);
         return None;
